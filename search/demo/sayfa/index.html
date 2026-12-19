@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <script src="/sayfa/gozcu.js?v=5"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>MemeScout · Arama denemesi</title>
+  <link rel="stylesheet" href="/sayfa/stil.css?v=5">
+</head>
+<body class="acilis">
+  <header class="ust">
+    <a class="marka" href="/" data-izle="marka"><span class="ikon" aria-hidden="true"><span class="ikon-kare"><img alt=""><img alt=""></span><span class="mercek"><span class="mercek-cam"><span class="mercek-ic"><img alt=""><img alt=""></span></span><span class="mercek-sap"></span></span></span>MemeScout</a>
+    <span class="rozet">Arama denemesi</span>
+    <a class="ust-baglanti" href="/katki" data-izle="meme-ekle"><span aria-hidden="true">+</span>Meme ekle</a>
+  </header>
+
+  <main>
+    <p id="acilis-durumu" class="acilis-durumu" role="status">Yükleniyor…</p>
+    <noscript><p class="acilis-durumu">Bu sayfa JavaScript ister; tarayıcında JavaScript'i açıp yeniden dene.</p></noscript>
+    <p id="acilis-hatasi" class="hata" role="alert"></p>
+
+    <section id="arama" class="arama" hidden>
+      <div class="tanitim">
+        <span class="ikon ikon-buyuk" aria-hidden="true"><span class="ikon-kare"><img alt=""><img alt=""></span><span class="mercek"><span class="mercek-cam"><span class="mercek-ic"><img alt=""><img alt=""></span></span><span class="mercek-sap"></span></span></span>
+        <h1>Duruma uygun meme'i bulalım</h1>
+        <p>Başına geleni anlat ya da aradığın meme'in görselini tarif et. 269 meme arasından sana en uygun 5'ini seçelim.</p>
+      </div>
+
+      <form id="arama-formu" class="arama-kutusu" role="search" data-izle="arama-formu">
+        <textarea id="sorgu" rows="1" maxlength="300" aria-label="Ne oldu ya da nasıl bir meme arıyorsun?"
+                  placeholder="Ne oldu? Ya da nasıl bir meme arıyorsun?" data-izle="sorgu-kutusu"></textarea>
+        <button type="submit" class="dugme ana" id="ara-dugmesi" data-izle="ara-dugmesi">Ara</button>
+      </form>
+
+      <div class="ornek-alani">
+        <p class="ornek-basligi" id="ornek-basligi">Ya da bir örnekle dene:</p>
+        <div class="ornekler" id="ornekler" role="group" aria-labelledby="ornek-basligi"></div>
+        <p class="kayit-notu">Deneme sürümü. Sistemi geliştirmek için aramalar, tıklamalar ve IP adresi kaydedilir; adın kaydedilmez.</p>
+      </div>
+      <p class="kalan" id="kalan" role="status"></p>
+
+      <div id="bekleme" class="bekleme" hidden>
+        <div class="serit" id="serit" aria-hidden="true"></div>
+        <div class="ilerleme" aria-hidden="true"><span></span></div>
+        <p id="bekleme-yazisi" role="status"></p>
+        <p class="bekleme-suresi" id="bekleme-suresi"></p>
+      </div>
+
+      <p id="arama-hatasi" class="hata" role="alert"></p>
+      <p id="uyari" class="uyari" hidden></p>
+      <div id="nezaket" class="nezaket" hidden>
+        <p id="nezaket-mesaj" class="nezaket-mesaj" tabindex="-1"></p>
+        <div id="oneri-alani" hidden>
+          <p class="oneri-basligi" id="oneri-basligi">Şunu mu kast ettiniz?</p>
+          <button type="button" id="oneri" class="oneri" aria-describedby="oneri-basligi" data-izle="nazik-oneri"></button>
+        </div>
+      </div>
+      <h2 id="sonuc-basligi" class="sonuc-basligi" tabindex="-1" hidden></h2>
+      <ol id="sonuclar" class="sonuclar"></ol>
+      <p id="katki-cagrisi" class="katki-cagrisi" hidden>Aradığın meme burada yok muydu? <a href="/katki" data-izle="katki-cagrisi">Yükle, bir sonraki sürüme ekleyelim</a></p>
+      <details id="ayrinti" class="ayrinti" hidden data-izle="nasil-bulundu">
+        <summary>Nasıl bulundu?</summary>
+        <dl id="ayrinti-icerik"></dl>
+      </details>
+    </section>
+  </main>
+
+  <div id="buyutec" class="buyutec" hidden data-izle="buyutec">
+    <img alt="">
+    <button type="button" class="kapat" aria-label="Kapat" data-izle="buyutec-kapat">×</button>
+  </div>
+
+  <footer class="alt">
+    <p>Bu bir deneme, sonuçlar hatalı olabilir. Her sonuca "Uydu" ya da "Uymadı" dersen sistemi birlikte iyileştiririz.</p>
+    <p>Sistemi geliştirmek için aramaların, tıklamaların ve bekleme sürelerin; kötüye kullanımı fark edebilmek için de IP adresin kaydedilir. Adın kaydedilmez.</p>
+  </footer>
+  <script src="/sayfa/ortak.js?v=5"></script>
+  <script src="/sayfa/uygulama.js?v=5"></script>
+</body>
+</html>

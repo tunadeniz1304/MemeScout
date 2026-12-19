@@ -1,0 +1,12 @@
+# Arama hattının ve demonun ürettikleri; git'e girmez.
+.venv*/
+arama/onbellek/
+arama/kayitlar/
+arama/inceleme/
+arama/sonuclar/
+arama/sonuc*.html
+arama/grok_*
+demo/veri/
+demo/hci/
+demo/tunel_linki.txt
+demo/site.log

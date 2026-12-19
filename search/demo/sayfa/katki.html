@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <script src="/sayfa/gozcu.js?v=5"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>MemeScout · Meme ekle</title>
+  <link rel="stylesheet" href="/sayfa/stil.css?v=5">
+</head>
+<body class="katki-sayfasi">
+  <header class="ust">
+    <a class="marka" href="/" data-izle="marka"><span class="ikon" aria-hidden="true"><span class="ikon-kare"><img alt=""><img alt=""></span><span class="mercek"><span class="mercek-cam"><span class="mercek-ic"><img alt=""><img alt=""></span></span><span class="mercek-sap"></span></span></span>MemeScout</a>
+    <span class="rozet">Arama denemesi</span>
+    <a class="ust-baglanti" href="/" data-izle="aramaya-don">Aramaya dön</a>
+  </header>
+
+  <main>
+    <p id="acilis-durumu" class="acilis-durumu" role="status">Yükleniyor…</p>
+    <noscript><p class="acilis-durumu">Bu sayfa JavaScript ister; tarayıcında JavaScript'i açıp yeniden dene.</p></noscript>
+    <p id="acilis-hatasi" class="hata" role="alert"></p>
+
+    <section id="katki" class="katki" hidden>
+      <h1>Bir sonraki sürüme meme ekle</h1>
+      <p class="katki-tanitim">Havuzda görmek istediğin meme'leri yükle; ekip inceleyip bir sonraki sürüme ekler.</p>
+      <p class="katki-sinirlari" id="katki-sinirlari" role="status"></p>
+      <p id="kapali" class="uyari" hidden></p>
+
+      <div id="secim-alani">
+        <div class="birakma-alani" id="birakma-alani" data-izle="birakma-alani">
+          <input type="file" id="dosya" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <button type="button" class="dugme ana" id="sec-dugmesi" data-izle="gorsel-sec">Görselleri seç</button>
+          <p class="birakma-ipucu">ya da görselleri buraya sürükle, kopyaladığını Ctrl+V ile yapıştır</p>
+          <p class="tur-ipucu">JPEG, PNG ya da WebP</p>
+        </div>
+        <p id="secim-bilgisi" class="secim-bilgisi" role="status"></p>
+
+        <div id="gonderim" class="gonderim" hidden>
+          <p class="secim-ozeti" id="secim-ozeti"></p>
+          <label class="onay"><input type="checkbox" id="onay" data-izle="onay"><span>Bu görselleri MemeScout'ta kullanılmak üzere paylaşıyorum. İçlerinde izni olmayan tanıdıkların fotoğrafı ya da telefon numarası, isim gibi kişisel bilgi yok.</span></label>
+          <p id="onay-hatasi" class="hata" role="alert"></p>
+          <button type="button" class="dugme ana" id="gonder" data-izle="gonder">Gönder</button>
+        </div>
+      </div>
+
+      <div id="yukleme" class="yukleme" hidden>
+        <p id="yukleme-yazisi" role="status"></p>
+        <progress id="ilerleme" max="1" value="0" aria-labelledby="yukleme-yazisi"></progress>
+      </div>
+
+      <div id="bitti" class="bitti" tabindex="-1" hidden>
+        <h2 id="bitti-basligi"></h2>
+        <p id="bitti-ayrinti"></p>
+        <div class="bitti-dugmeleri">
+          <button type="button" class="dugme ana" id="baska-ekle" data-izle="baska-ekle">Başka meme ekle</button>
+          <a class="dugme ikincil" href="/" data-izle="aramaya-don-bitti">Aramaya dön</a>
+        </div>
+      </div>
+
+      <p id="katki-hatasi" class="hata" role="alert"></p>
+      <ul id="secilenler" class="secilenler" aria-label="Seçilen görseller"></ul>
+    </section>
+  </main>
+
+  <footer class="alt">
+    <p>Yüklediğin görselleri yalnızca MemeScout ekibi görür; ekip inceleyip uygun olanları bir sonraki sürüme ekler.</p>
+    <p>Görsellerle birlikte yükleme zamanı ve tarayıcın; kötüye kullanımı fark edebilmek için de IP adresin kaydedilir. Adın kaydedilmez.</p>
+  </footer>
+  <script src="/sayfa/ortak.js?v=5"></script>
+  <script src="/sayfa/katki.js?v=5"></script>
+</body>
+</html>
