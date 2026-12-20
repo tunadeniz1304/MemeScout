@@ -43,7 +43,7 @@ def sayfa_yaz(sorgu: str, sonuclar: list[Sonuc], sure_ms: float) -> None:
         etiketler = ", ".join(s.kart.duygu + s.kart.niyet + s.kart.mekanizma)
         kartlar.append(f"""
       <article>
-        <img src="{s.kart.gorsel.as_uri()}" alt="{e(s.kart.ad)}">
+        <img src="{s.kart.resim.as_uri()}" alt="{e(s.kart.ad)}">
         <div>
           <h2>{no}. {e(s.kart.ad)}</h2>
           <p class="kimlik">{e(s.kart.id)} · RRF {s.rrf:.4f}</p>

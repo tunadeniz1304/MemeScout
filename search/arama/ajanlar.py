@@ -146,6 +146,8 @@ memin bu duruma neden uyduğunu yaz. Yalnızca istenen JSON'u döndür."""
 
 def aday_satiri(no: int, kart: Kart, gorsel: bool = False) -> str:
     satir = f"[{no}] id: {kart.id} | ad: {kart.ad} | durum: {kart.durum} | "
+    if kart.replik:
+        satir += f"video repliği: {kart.replik[:160]} | "
     if gorsel:
         satir += f"görsel: {kart.vlm_aciklama} | "
     return satir + (f"örnekler: {' / '.join(kart.ornek_durumlar[:3])} | "

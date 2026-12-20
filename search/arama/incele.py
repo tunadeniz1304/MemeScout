@@ -54,8 +54,8 @@ görsel tarifi: {kart.vlm_aciklama}"""
 
 def resim(kart: Kart) -> str:
     # Görsel sayfaya gömülür; sayfa başka bir cihazda da açılabilsin.
-    tur = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}.get(kart.gorsel.suffix.lower(), "jpeg")
-    return f"data:image/{tur};base64,{base64.b64encode(kart.gorsel.read_bytes()).decode()}"
+    tur = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}.get(kart.resim.suffix.lower(), "jpeg")
+    return f"data:image/{tur};base64,{base64.b64encode(kart.resim.read_bytes()).decode()}"
 
 
 def metin_raporu(tur: str, c: Calisma, dizin: Dizin) -> list[str]:

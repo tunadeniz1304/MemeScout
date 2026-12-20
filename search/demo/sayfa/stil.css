@@ -181,7 +181,10 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
   background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; overflow: hidden; box-shadow: var(--golge);
 }
 .gorsel-dugmesi { position: relative; display: block; border: 1px solid transparent; padding: 0; background: #f1f2f6; cursor: zoom-in; aspect-ratio: 4 / 3; }
-.gorsel-dugmesi img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gorsel-dugmesi img, .gorsel-dugmesi video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.medya { display: grid; gap: 6px; align-content: start; }
+.ses-dugmesi { justify-self: start; font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid #d5d8e0; background: #fff; color: inherit; cursor: pointer; }
+.ses-dugmesi[aria-pressed="true"] { border-color: var(--vurgu-koyu); color: var(--vurgu-koyu); }
 .sira {
   position: absolute; top: 10px; left: 10px; width: 28px; height: 28px; border-radius: 50%;
   display: grid; place-items: center; background: var(--kart); color: var(--vurgu-koyu); font-size: 14px; font-weight: 800; box-shadow: var(--golge);
@@ -206,7 +209,8 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
 .ayrinti dd { margin: 0; }
 
 .buyutec { position: fixed; inset: 0; background: rgba(247, 248, 250, .97); display: grid; place-items: center; z-index: 10; cursor: zoom-out; }
-.buyutec img { max-width: 92vw; max-height: 88vh; border-radius: 12px; box-shadow: var(--golge); }
+.buyutec img, .buyutec video { max-width: 92vw; max-height: 88vh; border-radius: 12px; box-shadow: var(--golge); }
+.buyutec video { background: #000; cursor: auto; }
 .kapat { position: absolute; top: 14px; right: 18px; border: 1px solid transparent; background: var(--kart); border-radius: 50%; width: 44px; height: 44px; font-size: 24px; cursor: pointer; box-shadow: var(--golge); }
 
 /* ------------------------------------------------------------------ meme ekleme */

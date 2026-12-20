@@ -82,7 +82,7 @@ YENILE = "Sayfayı yenileyip yeniden dene."  # tarayıcının kimliği yoksa ya 
 # Tarayıcı sayfada yalnızca bu siteden gelen betik, stil ve görseli çalıştırır; sayfa başka sitede çerçevelenemez.
 GUVENLIK_BASLIKLARI = {
     # blob: yalnızca katkı sayfasının, seçilen görselin tarayıcıda küçültülmüş önizlemesi için
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; script-src 'self'; style-src 'self'; "
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; media-src 'self'; script-src 'self'; style-src 'self'; "
                                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -411,7 +411,7 @@ def ara(veri: AramaIstegi, istek: Request):
         kartlar = durum["dizin"].kartlar
         # Modelin yazdığı metinler ekrana gitmeden süzülür: kaba ya da talimat kalıntılı açıklama gösterilmez.
         sonuclar = [
-            {"meme_id": kartlar[s.indeks].id, "ad": kartlar[s.indeks].ad,
+            {"meme_id": kartlar[s.indeks].id, "ad": kartlar[s.indeks].ad, "video": kartlar[s.indeks].video,
              "neden": TAMAMLAMA_GORUNEN if s.neden == TAMAMLAMA_NEDENI
              else nezaket.guvenli_cikti(meme_yaz(s.neden), nezaket.TARAFSIZ_NEDEN),
              "tepki": nezaket.guvenli_cikti(s.tepki, sinir=40) if s.tepki and s.tepki != "diğer" else None}
@@ -439,7 +439,19 @@ def gorsel(meme_id: str, istek: Request):
     kart = durum["kartlar"].get(meme_id)
     if kart is None:
         return hata_yaniti(404, "Böyle bir meme yok.")
-    return FileResponse(kart.gorsel, headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(kart.resim, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/gorsel/{meme_id}/video")
+def video(meme_id: str, istek: Request):
+    """Video meme'nin hafif kopyası. /gorsel altında durur ki Vercel'in mevcut yönlendirmesi bunu da tünele geçirsin;
+    FileResponse Range isteklerini destekler, tarayıcı videoyu parça parça ve hemen oynatır."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    kart = durum["kartlar"].get(meme_id)
+    if kart is None or not kart.video:
+        return hata_yaniti(404, "Böyle bir video yok.")
+    return FileResponse(kart.oynatma, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
 
 
 class OyIstegi(BaseModel):
@@ -940,7 +952,7 @@ def rapor_gorseli(meme_id: str, istek: Request):
     kart = durum["kartlar"].get(meme_id) if _yerel(istek) else None
     if kart is None:
         return hata_yaniti(404, "Bulunamadı.")
-    return FileResponse(kart.gorsel, headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(kart.resim, headers={"Cache-Control": "private, max-age=86400"})
 
 
 # ------------------------------------------------------------------ katkı raporu (yalnızca bu bilgisayardan)

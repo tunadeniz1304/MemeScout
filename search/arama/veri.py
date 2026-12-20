@@ -1,4 +1,5 @@
-"""Grok'un etiket kartlarını okur (MEMELER/labels/memescout_labels.yaml)."""
+"""Etiket kartlarını okur (MEMELER/labels/memescout_labels.yaml). Video meme'lerin hafif kopyası
+MEMELER/video_hafif, kapağı MEMELER/video_kapak altında aynı adla durur."""
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,24 @@ class Kart:
     niyet: list[str]
     mekanizma: list[str]
     uyari: list[str]
+    replik: str = ""
+    kapak: Path | None = None  # video meme'lerin ilk karesi; görsel isteyen her yer bunu kullanır
+    oynatma: Path | None = None  # video meme'lerin sayfada oynatılan hafif kopyası
+
+    @property
+    def video(self) -> bool:
+        return self.tur == "video"
+
+    @property
+    def resim(self) -> Path:
+        """Kartın resim olarak gösterilecek dosyası: görsel meme'de kendisi, video meme'de kapağı."""
+        return self.kapak if self.video and self.kapak else self.gorsel
+
+
+def _video_yollari(gorsel: str) -> tuple[Path | None, Path | None]:
+    ad = Path(gorsel).stem
+    kapak, hafif = MEMELER / "video_kapak" / f"{ad}.jpg", MEMELER / "video_hafif" / f"{ad}.mp4"
+    return (kapak if kapak.exists() else None), (hafif if hafif.exists() else MEMELER / gorsel)
 
 
 def kartlari_oku(dosya: Path = KART_DOSYASI) -> list[Kart]:
@@ -47,6 +66,8 @@ def kartlari_oku(dosya: Path = KART_DOSYASI) -> list[Kart]:
             niyet=list(k["niyet"]),
             mekanizma=list(k["mekanizma"]),
             uyari=list(k.get("uyari") or []),
+            replik=k.get("replik") or "",
+            **(dict(zip(("kapak", "oynatma"), _video_yollari(k["gorsel"]))) if k["tur"] == "video" else {}),
         )
         for k in ham
     ]

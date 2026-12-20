@@ -74,13 +74,13 @@ class Dizin:
         self.kartlar = kartlar
         self.model = model
 
-        # Kartın adı ve anahtar kelimeleri iki kez yazılarak biraz daha ağırlık kazanır.
+        # Kartın adı, anahtar kelimeleri ve video repliği iki kez yazılarak biraz daha ağırlık kazanır.
         self.bm25 = BM25Okapi([
-            kokler(" ".join([k.ad, k.ad, k.kaynak, k.kulturel_bilgi] + k.anahtar_kelimeler * 2)) for k in kartlar])
+            kokler(" ".join([k.ad, k.ad, k.kaynak, k.kulturel_bilgi, k.replik, k.replik] + k.anahtar_kelimeler * 2)) for k in kartlar])
         # Tarif yolu için: görselde görünenler ve memin adı.
         self.bm25_tarif = BM25Okapi([kokler(" ".join([k.vlm_aciklama, k.ad] + k.anahtar_kelimeler)) for k in kartlar])
 
-        self.durum_metinleri, self.durum_sahibi = self._coklu([[k.durum] + k.ornek_durumlar for k in kartlar])
+        self.durum_metinleri, self.durum_sahibi = self._coklu([[k.durum] + k.ornek_durumlar + ([k.replik] if k.replik else []) for k in kartlar])
         self.ceza_metinleri, self.ceza_sahibi = self._coklu([k.uygun_olmayan_durumlar for k in kartlar])
 
         self.tarif_vek = self._vektorler([k.vlm_aciklama for k in kartlar], "tarif")

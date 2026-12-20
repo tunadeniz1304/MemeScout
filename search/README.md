@@ -9,12 +9,14 @@ This folder holds the MemeScout search pipeline described in [docs/architecture.
 | `arama/ara2.py` | Stage 2: the full pipeline, interactive or batch (`--toplu`) |
 | `arama/yuk_testi.py` | Load test against a running demo |
 | `demo/` | FastAPI server (`sunucu.py`) and the single-page site (`sayfa/`), with rate limits, logs, votes, uploads and a profanity guard |
-| `demo/vercel/` | Vercel config that serves the pages and forwards `/api` and `/gorsel` to the server's tunnel |
+| `demo/vercel/` | Vercel config that serves the pages and forwards `/api` and `/gorsel` (images, covers and `/gorsel/<id>/video`) to the server's tunnel |
 | `anahtar_testi.py`, `xai_testi.py` | Check the API keys without printing them |
 
 ## Data
 
 The pipeline reads the meme cards from `MEMELER/labels/memescout_labels.yaml` and the images from `MEMELER/` at the repository root. That folder is not in git. Get it from the team before running.
+
+Video memes have `tur: video`. Their original file is the card's `gorsel`. The demo plays a light 480p copy from `MEMELER/video_hafif/<name>.mp4` and shows the cover `MEMELER/video_kapak/<name>.jpg` wherever an image is needed. `<name>` is the file name of `gorsel`. If the light copy is missing, the demo serves the original. A video card's `replik` (its spoken line) is indexed, so a search for the line finds the video.
 
 ## Setup
 

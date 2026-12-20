@@ -205,14 +205,25 @@ function sonucKarti(sonuc, sira, sorguId) {
   gorselDugmesi.type = 'button'
   gorselDugmesi.dataset.izle = 'gorsel-buyut'
   gorselDugmesi.setAttribute('aria-label', `${sonuc.ad} görselini büyüt`)
-  const resim = document.createElement('img')
-  resim.src = `/gorsel/${encodeURIComponent(sonuc.meme_id)}`
-  resim.alt = sonuc.ad
-  resim.loading = 'lazy'
+  const kapak = `/gorsel/${encodeURIComponent(sonuc.meme_id)}`
   const siraIsareti = oge('span', 'sira', String(sira))
   siraIsareti.setAttribute('aria-hidden', 'true')
-  gorselDugmesi.append(resim, siraIsareti)
-  gorselDugmesi.addEventListener('click', () => buyut(resim.src, sonuc.ad, sonuc.meme_id, sira))
+  let sesDugmesi = null
+  if (sonuc.video) {
+    // Video meme: kapak hemen görünür, video sessiz ve döngüde kendiliğinden oynar; ses düğmeyle açılır.
+    const video = videoOgesi(sonuc.meme_id, kapak, sonuc.ad)
+    gorselDugmesi.setAttribute('aria-label', `${sonuc.ad} videosunu büyüt`)
+    gorselDugmesi.append(video, siraIsareti)
+    sesDugmesi = sesDugmesiYap(video, sonuc.meme_id, sira)
+    gorselDugmesi.addEventListener('click', () => buyut(kapak, sonuc.ad, sonuc.meme_id, sira, video))
+  } else {
+    const resim = document.createElement('img')
+    resim.src = kapak
+    resim.alt = sonuc.ad
+    resim.loading = 'lazy'
+    gorselDugmesi.append(resim, siraIsareti)
+    gorselDugmesi.addEventListener('click', () => buyut(resim.src, sonuc.ad, sonuc.meme_id, sira))
+  }
 
   // Hiyerarşi: ad → tepki → gerekçe → oy
   const govde = oge('div', 'sonuc-govde')
@@ -238,9 +249,56 @@ function sonucKarti(sonuc, sira, sorguId) {
   })
   oylar.append(...dugmeler, durum)
   govde.append(oylar)
-  kart.append(gorselDugmesi, govde)
+  if (sesDugmesi) {
+    const kutu = oge('div', 'medya')
+    kutu.append(gorselDugmesi, sesDugmesi)
+    kart.append(kutu, govde)
+  } else kart.append(gorselDugmesi, govde)
   return kart
 }
+
+// ------------------------------------------------------------------ video
+
+function videoOgesi(memeId, kapak, ad) {
+  const video = document.createElement('video')
+  video.src = `/gorsel/${encodeURIComponent(memeId)}/video`
+  video.poster = kapak
+  video.muted = true
+  video.defaultMuted = true
+  video.loop = true
+  video.autoplay = true
+  video.playsInline = true
+  video.preload = 'auto'
+  video.setAttribute('aria-label', ad)
+  video.play?.().catch(() => {})
+  return video
+}
+
+// Aynı anda yalnızca bir videonun sesi açık olur; sayfa arka plana geçince videolar durur.
+let sesliVideo = null
+function sesDugmesiYap(video, memeId, sira) {
+  const dugme = oge('button', 'ses-dugmesi')
+  dugme.type = 'button'
+  dugme.dataset.izle = 'video-ses'
+  const yaz = () => {
+    dugme.textContent = video.muted ? '🔇 Ses kapalı' : '🔊 Ses açık'
+    dugme.setAttribute('aria-pressed', String(!video.muted))
+  }
+  dugme.addEventListener('click', () => {
+    if (video.muted && sesliVideo && sesliVideo !== video) { sesliVideo.muted = true; sesliVideo.dispatchEvent(new Event('volumechange')) }
+    video.muted = !video.muted
+    sesliVideo = video.muted ? null : video
+    video.play?.().catch(() => {})
+    kaydet('video_ses', { sorgu_id: sonSorguId, meme_id: memeId, sira, acik: !video.muted })
+  })
+  video.addEventListener('volumechange', yaz)
+  yaz()
+  return dugme
+}
+
+document.addEventListener('visibilitychange', () => {
+  document.querySelectorAll('video').forEach((v) => { if (document.hidden) v.pause(); else if (!v.closest('[hidden]')) v.play?.().catch(() => {}) })
+})
 
 async function oyVer(sorguId, memeId, sira, deger, dugmeler, durum) {
   const secili = dugmeler.find((d) => d.getAttribute('aria-pressed') === 'true')
@@ -276,15 +334,36 @@ $('#ayrinti').addEventListener('toggle', () => { if ($('#ayrinti').open) kaydet(
 
 // ------------------------------------------------------------------ büyüteç
 
-function buyut(kaynak, ad, memeId, sira) {
+let buyutecVideosu = null
+function buyut(kaynak, ad, memeId, sira, kucukVideo) {
   const buyutec = $('#buyutec')
-  buyutec.querySelector('img').src = kaynak
-  buyutec.querySelector('img').alt = ad
+  const resim = buyutec.querySelector('img')
+  buyutec.querySelector('video')?.remove()
+  if (kucukVideo) {
+    // Büyüteçte video oynatıcı denetimleriyle açılır; sesi sonuçtaki videonun ses ayarını izler.
+    const video = videoOgesi(memeId, kaynak, ad)
+    video.controls = true
+    video.muted = kucukVideo.muted
+    video.addEventListener('click', (olay) => olay.stopPropagation())
+    resim.hidden = true
+    buyutec.prepend(video)
+    kucukVideo.pause() // iki ses üst üste binmesin; büyüteç kapanınca kaldığı yerden sürer
+    buyutecVideosu = kucukVideo
+  } else {
+    resim.hidden = false
+    resim.src = kaynak
+    resim.alt = ad
+  }
   buyutec.hidden = false
   kaydet('gorsel_buyutuldu', { sorgu_id: sonSorguId, meme_id: memeId, sira })
 }
 
-function buyuteciKapat() { $('#buyutec').hidden = true }
+function buyuteciKapat() {
+  $('#buyutec').hidden = true
+  $('#buyutec').querySelector('video')?.remove()
+  buyutecVideosu?.play?.().catch(() => {})
+  buyutecVideosu = null
+}
 $('#buyutec').addEventListener('click', buyuteciKapat)
 addEventListener('keydown', (olay) => { if (olay.key === 'Escape' && !$('#buyutec').hidden) buyuteciKapat() })
 
