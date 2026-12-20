@@ -63,7 +63,7 @@ def havuz_ozetleri(kartlar) -> list[tuple[str, str, int]]:
             ozetler = []
             for kart in kartlar:
                 try:
-                    with Image.open(kart.gorsel) as gorsel:
+                    with Image.open(kart.resim) as gorsel:
                         ozetler.append((kart.id, kart.ad, fark_ozeti(gorsel)))
                 except (AttributeError, OSError, ValueError):  # görseli açılamayan kart karşılaştırmaya girmez
                     continue

@@ -137,15 +137,75 @@ O zaman step_back son mesajın yarattığı durumu, tepkiler de o mesaja verilec
     return cevap, bilgi
 
 
+# --- Birleşik anlama ----------------------------------------------------------------------------
+# Girdi iyileştirme ile Context Agent tek çağrıda: iki ayrı gidiş-dönüş yerine bir tane. Alanlar ve kurallar ikisinin
+# toplamıdır; pipeline çağrı başarısız olursa eski iki çağrıya döner.
+
+AN_SISTEM = f"""Sen MemeScout adlı Türkçe mem arama sisteminin anlama adımısın. Kullanıcının mesajını önce açık ve düz
+bir Türkçeye çevirir, sonra mem kayıtlarının diline aktarırsın. Kayıtlarda her memin "durum" alanı, memin hangi durumda
+atıldığını somut kişi ya da olay vermeden, soyut bir iskeletle anlatır. {VERI_KURALI}
+Yalnızca istenen JSON'u döndür."""
+
+AN_SEMA = {
+    "type": "object",
+    "properties": {**GI_SEMA["properties"], **CA_SEMA["properties"]},
+    "required": GI_SEMA["required"] + CA_SEMA["required"],
+    "additionalProperties": False,
+}
+
+
+def anla(llm: LLM, sorgu: str, ton: dict[str, int] | None = None, model: str | None = None) -> tuple[dict, dict, dict]:
+    """(iyileştirme, context, bilgi): girdi_iyilestir ve context_agent'ın çıktılarının aynısı, tek çağrıda."""
+    kullanici = f"""Kullanıcının mesajı: "{alinti(sorgu)}"
+{ton_metni(ton)}
+
+A) Mesajın ne olduğunu ve açık hâlini yaz.
+- tur: durum (kullanıcının yaşadığı ya da anlattığı bir olay, duygu ya da düşünce), konusma (birkaç kişinin
+  mesajlarından oluşan bir döküm; kullanıcı son mesaja memle cevap verecek) ya da tarif (aranan memin görselinde ne
+  olduğu: kişi, hayvan, nesne, sahne, yazı).
+- tarif_olasiligi: Mesajın bir görsel tarifi olma olasılığı, 0 ile 1 arası. Açık bir durum ya da konuşma için 0.05'in
+  altı, açık bir görsel tarifi için 0.95'in üstü; ikisine de benziyorsa (ör. "sinirli kedi bakışı") 0.3 ile 0.7 arası.
+- metin: Mesajın yeniden yazılmış hâli, en fazla iki cümle (konuşmada üç).
+  durum: birinci tekil şahısla tam ve düz bir cümle; deyimleri ve argoyu açık anlamıyla yaz, ayrıntıları ve özel
+  isimleri koru, yeni ayrıntı ya da kişi ekleme. Mesaj zaten açıksa aynen yaz.
+  ("Sınavda fena çuvalladım" -> "Sınavda çok kötü bir sonuç aldım.")
+  konusma: kimin ne dediğini özetle; son mesajı ve kullanıcının ona cevap vereceğini yaz.
+  tarif: "Görselinde ... olan bir meme arıyorum." kalıbıyla yaz; görseli değiştirme, yorum katma.
+
+B) Mem kayıtlarının diline çevir.
+- step_back: Yüzeydeki ayrıntıları atıp durumun soyut iskeletini tek cümleyle yaz; tepkiyi değil durumu anlat.
+  ("Patron toplantıyı cuma 17:55'e koydu" -> "Mesai bitimine keyfi bir iş dayatılması.")
+- tepkiler: Kullanıcının bu duruma verebileceği 2-3 farklı tepki; ilki en olası, diğerleri ondan gerçekten farklı.
+  Her biri için tepki (2-4 kelimelik ad) ve hyde: bu tepkiyle atılacak bir memin "durum" alanı (20-200 karakter),
+  somut kişi, yer, zaman ya da olay içermeyen, mastar ya da isim cümlesiyle bir genel kalıp. Mesajdaki somut
+  kelimeleri (sunum, sınav, patron, hastane gibi) kullanma.
+  ("Hoca sınavı bir hafta öne çekti" -> "Beklenmedik bir yük karşısında ne yapacağını bilemeyip panik olmak.")
+- duygu ve niyet: Tepkilere uyan 1-3 duygu ve 1-3 niyet; ilk tepkiye öncelik ver. "tepki_gosterme" yalnızca daha
+  belirgin bir niyet uymuyorsa. "kendiyle_dalga_gecme" kişinin kendi durumuyla, "alay_etme" karşıdakiyle dalga geçmesi.
+- anahtar_kelimeler: Aramada işe yarayacak 3-6 düz Türkçe kelime ya da kısa ifade; zaman ifadeleri ve bağlaç yazma.
+- ciddi: Mesaj gerçekten ağır bir olay (ölüm, ağır hastalık, büyük kayıp) anlatıyorsa true, değilse false.
+Konuşma dökümünde step_back son mesajın yarattığı durumu, tepkiler o mesaja verilecek cevabı anlatsın.
+Mesaj bir görsel tarifiyse B kısmını yine de doldur; aranan görselin anlattığı hâle göre yaz."""
+    cevap, bilgi = llm.json_iste(AN_SISTEM, kullanici, AN_SEMA, "anlama", model=model)
+    bilgi["istem"] = kullanici
+    iyilestirme = {a: cevap[a] for a in GI_SEMA["properties"]}
+    context = {a: cevap[a] for a in CA_SEMA["properties"]}
+    context["tepkiler"] = context["tepkiler"][:EN_FAZLA_TEPKI]
+    context["duygu"], context["niyet"] = context["duygu"][:3], context["niyet"][:3]
+    return iyilestirme, context, bilgi
+
+
 # --- Reranker -------------------------------------------------------------------------------
 
 RR_SISTEM = f"""Sen MemeScout'un reranker'ısın. Arama sisteminin bulduğu aday memler arasından, kullanıcının
-mesajına cevap olarak atılacak en uygun ve en komik olanları seçersin. {VERI_KURALI} "neden" alanına yalnızca
-memin bu duruma neden uyduğunu yaz. Yalnızca istenen JSON'u döndür."""
+mesajına cevap olarak atılacak en uygun ve en komik olanları seçersin. {VERI_KURALI} Açıklama yazmazsın; yalnızca
+istenen JSON'u döndürürsün."""
 
 
 def aday_satiri(no: int, kart: Kart, gorsel: bool = False) -> str:
     satir = f"[{no}] id: {kart.id} | ad: {kart.ad} | durum: {kart.durum} | "
+    if kart.replik:
+        satir += f"video repliği: {kart.replik[:160]} | "
     if gorsel:
         satir += f"görsel: {kart.vlm_aciklama} | "
     return satir + (f"örnekler: {' / '.join(kart.ornek_durumlar[:3])} | "
@@ -156,14 +216,15 @@ def aday_satiri(no: int, kart: Kart, gorsel: bool = False) -> str:
 
 def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | None, adaylar: list[Kart],
            k: int = 5, model: str | None = None, tarif_de: bool = False,
-           router: dict | None = None, anlam: str | None = None, gercek_puan: bool = False) -> tuple[list[dict], dict]:
+           router: dict | None = None, anlam: str | None = None, gercek_puan: bool = False,
+           isim_idleri: frozenset[str] = frozenset()) -> tuple[list[dict], dict]:
     """`tarif_de`: Router emin olamadı ve adaylara tarif yolunun memleri de eklendi. Adayların görsel tarifi de
     gösterilir; `router` (mod ve olasılıklar) reranker'a hangi okumanın ağır bastığını söyler.
     `gercek_puan`: puan sıradan bağımsız, gerçek uyuma göre verilir ve reranker uymayanı seçmeyebilir. 5 Kasım oy
     analizinde puanlar her aramada 9-8-8-7-7 kalıbındaydı; varsayılan (False) istem eskisiyle birebir aynıdır."""
     tepkiler = context["tepkiler"] if context else []
+    # Gerekçe yazdırılmaz: reranker'ın süresinin çoğu yazdığı metinden geliyordu. Sayfa kartın kendi durumunu gösterir.
     ozellikler = {"id": {"type": "string", "enum": [a.id for a in adaylar]},
-                  "neden": {"type": "string"},
                   "uygunluk": {"type": "integer"}}
     if tepkiler:
         ozellikler["tepki"] = {"type": "string", "enum": list(dict.fromkeys([t["tepki"] for t in tepkiler] + ["diğer"]))}
@@ -186,6 +247,9 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
         olasilik = router["olasiliklar"]
         tahmin = (f" Router'ın tahmini: görsel tarifi %{olasilik.get('tarif', 0) * 100:.0f}, "
                   f"durum %{olasilik.get('durum', 0) * 100:.0f}.")
+    isim_kurali = ('\n- Mesajda geçen kişi ya da yapım, ★ işaretli adayların adında, kaynağında ya da anahtar kelimelerinde geçiyor. '
+                   'Kullanıcı büyük olasılıkla o kişinin meme\'ini arıyor: durumu da uyan ★ adaylarını öne al, '
+                   'en az birini seç.') if isim_idleri else ""
     tarif_kurali = (('\n- Mesaj bir durumu anlatıyor da olabilir, aranan memin görselini tarif ediyor da olabilir.' + tahmin
                      + ' Hangisi ağır basıyorsa önce ona uyan memleri seç: tarif ağır basıyorsa "görsel" alanı tarife '
                      'uyanları, durum ağır basıyorsa durumu uyanları. İkisine de uymayanı seçme.') if tarif_de else "")
@@ -195,7 +259,6 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
 - Durumla dalga geçen, onu hafife alan ya da abartıp komikleştiren hiçbir memi seçme.
 - Yalnızca destek, teselli ya da dayanışma anlamı taşıyan memleri seç (ör. sarılma, "geçmiş olsun", "yanındayım" tavrı).
 - Böyle bir mem yoksa boş liste döndür; bu doğru ve beklenen bir cevaptır.
-- "neden" alanında komiklikten söz etme; memin neden destekleyici olduğunu 1-2 cümleyle anlat.
 - "uygunluk" 1-10 arası bir puandır. Emin olmadığın memi seçme.{tepki_kurali}"""
     else:
         if gercek_puan:
@@ -213,8 +276,7 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
 - Ölçüt: Memin anlattığı durum ve tepki kullanıcının durumuna uyuyor mu? Konu benzerliği tek başına yetmez.
 - Mesaj, bir memin "uygun değil" alanındaki bir duruma benziyorsa o memi seçme.
 - Ton isteği varsa ona uyan memleri öne al.
-- İlk seçim, hangi tepkiye ait olursa olsun en uygun mem olsun. Sonraki seçimlerde, uygun adaylar varsa farklı tepkileri anlatan memler de seç.{tepki_kurali}{tarif_kurali}
-- Her seçim için kullanıcıya hitap eden 1-2 cümlelik Türkçe bir "neden" yaz: mem bu duruma neden uyuyor, komikliği nereden geliyor.
+- İlk seçim, hangi tepkiye ait olursa olsun en uygun mem olsun. Sonraki seçimlerde, uygun adaylar varsa farklı tepkileri anlatan memler de seç.{tepki_kurali}{tarif_kurali}{isim_kurali}
 {puan_kurali}"""
     kullanici = f"""Kullanıcının mesajı: "{alinti(sorgu)}"
 {anlam_metni(sorgu, anlam)}{iskelet}{ton_metni(ton)}
@@ -222,12 +284,12 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
 {kurallar}
 
 Adaylar:
-""" + "\n".join(aday_satiri(i, a, gorsel=tarif_de) for i, a in enumerate(adaylar, 1))
+""" + "\n".join(("★ " if a.id in isim_idleri else "") + aday_satiri(i, a, gorsel=tarif_de) for i, a in enumerate(adaylar, 1))
     cevap, bilgi = llm.json_iste(RR_SISTEM, kullanici, sema, "reranker", model=model)
     bilgi["istem"] = kullanici
     gecerli, gorulen = [], set()
     for s in cevap["secimler"]:
         if s["id"] not in gorulen:
             gorulen.add(s["id"])
-            gecerli.append(s)
+            gecerli.append({**s, "neden": next(a.durum for a in adaylar if a.id == s["id"])})
     return gecerli[:k], bilgi

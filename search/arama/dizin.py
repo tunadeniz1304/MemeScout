@@ -38,6 +38,12 @@ artık zaten sadece yani hem şey şimdi sonra sonrası sonrasında önce önces
 """.split())
 
 
+def isim_bicimi(metin: str) -> str:
+    """İsim eşleşmesi için: küçük harf, kesme işaretli ek atılır ("Ali Koç'un" -> "ali koç"), noktalama boşluk olur."""
+    metin = re.sub(r"[’'`]\w*", "", tr_kucuk(metin))
+    return " ".join(re.findall(r"\w+", metin))
+
+
 def kokler(metin: str) -> list[str]:
     # Türkçe için basit kök: kelimenin ilk 5 harfi ("sınavdan" ve "sınavı" -> "sınav"). Durak kelimeler atlanır.
     return [k[:5] for k in re.findall(r"\w+", tr_kucuk(metin)) if len(k) > 1 and k not in DURAK_KELIMELER]
@@ -74,13 +80,22 @@ class Dizin:
         self.kartlar = kartlar
         self.model = model
 
-        # Kartın adı ve anahtar kelimeleri iki kez yazılarak biraz daha ağırlık kazanır.
+        # Kartın adı, anahtar kelimeleri ve video repliği iki kez yazılarak biraz daha ağırlık kazanır.
         self.bm25 = BM25Okapi([
-            kokler(" ".join([k.ad, k.ad, k.kaynak, k.kulturel_bilgi] + k.anahtar_kelimeler * 2)) for k in kartlar])
+            kokler(" ".join([k.ad, k.ad, k.kaynak, k.kulturel_bilgi, k.replik, k.replik] + k.anahtar_kelimeler * 2)) for k in kartlar])
         # Tarif yolu için: görselde görünenler ve memin adı.
         self.bm25_tarif = BM25Okapi([kokler(" ".join([k.vlm_aciklama, k.ad] + k.anahtar_kelimeler)) for k in kartlar])
 
-        self.durum_metinleri, self.durum_sahibi = self._coklu([[k.durum] + k.ornek_durumlar for k in kartlar])
+        # İsim araması: kartın adı, kaynağı ve anahtar kelimeleri ("ali koç", "sergen yalçın", "kurtlar vadisi").
+        self.isim_alanlari = [(f" {isim_bicimi(k.ad)} ", f" {isim_bicimi(k.kaynak)} ",
+                               f" {' | '.join(isim_bicimi(a) for a in k.anahtar_kelimeler)} ") for k in kartlar]
+        # Uzun sorgularda ters yön: kartın kaynağındaki ve anahtar kelimelerindeki iki ya da daha çok kelimelik ifadeler
+        # ("ali koç", "kurtlar vadisi") sorgunun içinde geçiyor mu?
+        self.isim_ifadeleri = [
+            {f" {i} " for i in (isim_bicimi(p) for p in re.split(r"[,/()|;]| - ", k.kaynak) + k.anahtar_kelimeler)
+             if len(i.split()) >= 2 and len(i) >= 6}
+            for k in kartlar]
+        self.durum_metinleri, self.durum_sahibi = self._coklu([[k.durum] + k.ornek_durumlar + ([k.replik] if k.replik else []) for k in kartlar])
         self.ceza_metinleri, self.ceza_sahibi = self._coklu([k.uygun_olmayan_durumlar for k in kartlar])
 
         self.tarif_vek = self._vektorler([k.vlm_aciklama for k in kartlar], "tarif")
@@ -103,9 +118,28 @@ class Dizin:
             return np.load(yol)
         ONBELLEK.mkdir(exist_ok=True)
         print(f"{ad}: {len(metinler)} metin vektöre çevriliyor (yalnızca ilk seferde)...")
-        vek = self.model.encode(metinler, batch_size=16, normalize_embeddings=True, show_progress_bar=True)
+        vek = self.model.encode(metinler, batch_size=16, normalize_embeddings=True, show_progress_bar=True,
+                                convert_to_tensor=True).float().cpu().numpy()  # bf16 modelde de numpy float32
         np.save(yol, vek)
         return vek
+
+    def isim_eslesmeleri(self, sorgu: str) -> tuple[list[int], list[int]]:
+        """(adında ya da kaynağında geçenler, yalnızca anahtar kelimesinde geçenler). Sorgu kelime sınırıyla, aynen
+        aranır; adında geçenler önce gelir."""
+        aranan = isim_bicimi(sorgu)
+        if len(aranan) < 3:
+            return [], []
+        aranan = f" {aranan} "
+        adda = [i for i, (ad, _, _) in enumerate(self.isim_alanlari) if aranan in ad]
+        kaynakta = [i for i, (ad, kaynak, _) in enumerate(self.isim_alanlari) if aranan not in ad and aranan in kaynak]
+        kelimede = [i for i, (ad, kaynak, kelime) in enumerate(self.isim_alanlari)
+                    if aranan not in ad and aranan not in kaynak and aranan in kelime]
+        return adda + kaynakta, kelimede
+
+    def sorgudaki_isimler(self, sorgu: str) -> list[int]:
+        """Kaynağındaki ya da anahtar kelimelerindeki bir isim ifadesi sorgunun içinde geçen kartlar."""
+        metin = f" {isim_bicimi(sorgu)} "
+        return [i for i, ifadeler in enumerate(self.isim_ifadeleri) if any(f in metin for f in ifadeler)]
 
     def vektor(self, metin: str) -> np.ndarray:
         return self.model.encode([metin], normalize_embeddings=True)[0]

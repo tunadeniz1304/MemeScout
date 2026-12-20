@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from ajanlar import PUAN_ESIGI, context_agent, girdi_iyilestir, rerank
+from ajanlar import PUAN_ESIGI, anla, context_agent, girdi_iyilestir, rerank
 from dizin import Dizin, rrf_birlestir, tr_kucuk
 from modeller import LLM, OTURUM, HizliReranker, KararModeli, ModelHatasi, RouterKarari
 
@@ -38,6 +38,7 @@ ALTERNATIF_AGIRLIK = 0.5  # ilk tepkiden sonraki tepkilerin HyDE listeleri RRF'd
 TEPKI_GARANTISI = 3       # her tepkinin HyDE listesindeki ilk 3 mem, ortak sıralamada geride kalsa da aday olur
 TARIF_ON_ADAY = 20        # tarif yolunda RRF'nin ilk 20'si qwen reranker'la görsel tarifine göre yeniden sıralanır
 EN_AZ_SONUC = 3           # gerçek puan ayarında reranker azını seçerse liste yalnızca buna kadar tamamlanır
+ISIM_GARANTISI = 8  # uzun sorguda isim eşleşmesiyle reranker'a mutlaka giden en fazla kart
 TAMAMLAMA_NEDENI = "(reranker seçmedi; arama sırasıyla eklendi)"
 
 # Ton için şemada alan yok; architecture.md §4.1'deki eşleme kullanılır.
@@ -95,6 +96,8 @@ class Calisma:
     hatalar: list[str] = field(default_factory=list)
     izle: int | None = None  # inceleme için: bu kartın her adımdaki yeri `izlenen` alanına yazılır
     izlenen: dict = field(default_factory=dict)
+    haric: frozenset[int] = frozenset()  # hiç aday olmayacak kartlar (ör. küfürsüz aramada kaba_argo etiketliler)
+    isim_adaylari: list[int] = field(default_factory=list)  # adında, kaynağında ya da anahtar kelimesinde sorgu geçenler
 
     @property
     def anlam(self) -> str:
@@ -120,22 +123,53 @@ def son_liste(secimler: list[Secim], havuz: list[int], k: int, yol, gercek_puan:
     return sonuc
 
 
+def tekil(indeksler, kartlar) -> list[int]:
+    """Aynı meme'in kopyalarından yalnızca ilk geleni (en iyi sıradakini) bırakır; sıra korunur."""
+    gorulen, sonuc = set(), []
+    for i in indeksler:
+        if kartlar[i].aile not in gorulen:
+            gorulen.add(kartlar[i].aile)
+            sonuc.append(i)
+    return sonuc
+
+
 class Pipeline:
     def __init__(self, dizin: Dizin, karar: KararModeli | None, llm: LLM, ca_model: str | None = None,
                  rerank_model: str | None = None, esik: float = ESIK, tarif_siralayici: HizliReranker | None = None,
-                 iyilestir: bool = True):
+                 iyilestir: bool = True, birlesik: bool = True):
+        """`birlesik`: girdi iyileştirme ve Context Agent tek LLM çağrısında yapılır (bir gidiş-dönüş daha az)."""
+        self.birlesik = birlesik
         self.dizin, self.karar, self.llm = dizin, karar, llm
         self.ca_model, self.rerank_model, self.esik = ca_model, rerank_model, esik
         self.tarif_siralayici, self.iyilestir = tarif_siralayici, iyilestir
 
     def calistir(self, sorgu: str, ton: dict[str, int] | None = None, k: int = 5, izle: int | None = None,
-                 aday_sayisi: int = ADAY_SAYISI, gercek_puan: bool = False) -> Calisma:
+                 aday_sayisi: int = ADAY_SAYISI, gercek_puan: bool = False, haric: frozenset[int] = frozenset()) -> Calisma:
         """`aday_sayisi` ve `gercek_puan` demodaki oylara göre geçici ayar içindir (DEMO_AYAR); varsayılanlarla
         davranış değişmez."""
-        c = Calisma(sorgu=sorgu, ton=ton, izle=izle)
+        c = Calisma(sorgu=sorgu, ton=ton, izle=izle, haric=frozenset(haric))
         OTURUM.set(uuid.uuid4().hex)  # bu aramanın bütün LLM çağrıları tek oturum
         bas = time.perf_counter()
-        if self.iyilestir:
+        # İsim araması: kısa sorgu bir kartın adında ya da kaynağında aynen geçiyorsa ("ali koç") kullanıcı o kişiyi ya da
+        # yapımı arıyordur; o kartlar LLM'siz, hemen döner. Uzun sorguda eşleşenler yalnızca aday havuzunun başına girer.
+        isimde, kelimede = self.dizin.isim_eslesmeleri(sorgu)
+        c.isim_adaylari = tekil([i for i in dict.fromkeys(isimde + kelimede + self.dizin.sorgudaki_isimler(sorgu))
+                                 if i not in c.haric], self.dizin.kartlar)
+        if len(sorgu.split()) <= 3 and [i for i in isimde if i not in c.haric]:
+            kartlar = self.dizin.kartlar
+            c.yollar = ["isim"]
+            c.rerank_havuzu = c.isim_adaylari
+            c.secimler = [Secim(i, "isim", kartlar[i].durum) for i in c.isim_adaylari[:k]]
+            c.sureler["toplam"] = time.perf_counter() - bas
+            return c
+        if self.iyilestir and self.birlesik:
+            try:
+                c.iyilestirme, c.context, bilgi = anla(self.llm, sorgu, ton, model=self.ca_model)
+                c.llm.append({"adim": "anlama", **bilgi})
+            except ModelHatasi as hata:
+                c.hatalar.append(str(hata))  # eski iki çağrıya dönülür
+            c.sureler["iyilestirme"] = time.perf_counter() - bas
+        if self.iyilestir and c.iyilestirme is None:
             try:
                 c.iyilestirme, bilgi = girdi_iyilestir(self.llm, sorgu, model=self.ca_model)
                 c.llm.append({"adim": "girdi_iyilestirme", **bilgi})
@@ -176,13 +210,14 @@ class Pipeline:
                     gercek_puan: bool = False) -> list[Secim]:
         kartlar = self.dizin.kartlar
         bas = time.perf_counter()
-        ca = None
-        try:
-            ca, bilgi = context_agent(self.llm, c.sorgu, c.ton, model=self.ca_model, anlam=c.anlam)
-            c.context = ca
-            c.llm.append({"adim": "context_agent", **bilgi})
-        except ModelHatasi as hata:
-            c.hatalar.append(str(hata))
+        ca = c.context  # birleşik anlama çağrısı geldiyse context zaten hazır
+        if ca is None:
+            try:
+                ca, bilgi = context_agent(self.llm, c.sorgu, c.ton, model=self.ca_model, anlam=c.anlam)
+                c.context = ca
+                c.llm.append({"adim": "context_agent", **bilgi})
+            except ModelHatasi as hata:
+                c.hatalar.append(str(hata))
         c.sureler["context_agent"] = time.perf_counter() - bas
 
         bas = time.perf_counter()
@@ -222,6 +257,8 @@ class Pipeline:
                     notlar[i].append(f"ton: {'daha' if yon > 0 else 'daha az'} {ad}")
 
         puan = rrf * carpan
+        if c.haric:
+            puan[list(c.haric)] = -np.inf
         if c.izle is not None:
             i = c.izle
             c.izlenen["durum"] = {
@@ -233,9 +270,15 @@ class Pipeline:
                 "rrf_sirasi": int((rrf > rrf[i]).sum()) + 1, "son_sira": int((puan > puan[i]).sum()) + 1,
             }
         secilen = [int(i) for i in np.argsort(-puan, kind="stable")[:aday_sayisi]]
+        # Sorgudaki isim bir kartta aynen geçiyorsa o kart reranker'a mutlaka gider ("ali koç transfer yapmadı").
+        for i in c.isim_adaylari[:ISIM_GARANTISI]:
+            if i not in secilen:
+                secilen.append(i)
+                notlar[i].append("sorgudaki isim kartta geçtiği için eklendi")
+        secilen = tekil(secilen, kartlar)
         # Her tepkinin en iyi memleri ortak sıralamada geride kalsa da reranker'a gider; reranker farklı tepkileri görebilsin.
         for ad in agirlik:
-            for i in np.argsort(-puanlar[ad], kind="stable")[:TEPKI_GARANTISI]:
+            for i in [j for j in np.argsort(-puanlar[ad], kind="stable") if int(j) not in c.haric][:TEPKI_GARANTISI]:
                 if int(i) not in secilen:
                     secilen.append(int(i))
                     notlar[i].append(f"{ad} listesinin ilk {TEPKI_GARANTISI} meminden olduğu için eklendi")
@@ -256,6 +299,8 @@ class Pipeline:
             ekler = [a for a in ek_adaylar if a.indeks not in gorulen]
             # Router tarif yönündeyse tarif adayları başa konur; reranker ve tamamlama onları önce görür.
             havuz = ekler + havuz if c.router and c.router["mod"] == "tarif" else havuz + ekler
+        aday_of = {a.indeks: a for a in havuz}
+        havuz = [aday_of[i] for i in tekil([a.indeks for a in havuz], kartlar)]  # tarif ekleriyle gelen kopyalar da düşer
         c.rerank_havuzu = [a.indeks for a in havuz]
         tarif_kaynakli = {a.indeks for a in ekler}
         sira = {kartlar[a.indeks].id: a.indeks for a in havuz}
@@ -267,7 +312,8 @@ class Pipeline:
         try:
             secimler, bilgi = rerank(self.llm, c.sorgu, ca, c.ton, [kartlar[a.indeks] for a in havuz],
                                      k=k, model=self.rerank_model, tarif_de=iki_yol, router=c.router, anlam=c.anlam,
-                                     gercek_puan=gercek_puan)
+                                     gercek_puan=gercek_puan,
+                                     isim_idleri=frozenset(kartlar[i].id for i in c.isim_adaylari))
             c.llm.append({"adim": "reranker", **bilgi})
             sonuc = [Secim(sira[s["id"]], yol(sira[s["id"]]), s["neden"], s["uygunluk"], s.get("tepki"))
                      for s in secimler]
@@ -299,7 +345,8 @@ class Pipeline:
             c.izlenen["tarif"] = {"siralar": {ad: int(s[i]) for ad, s in siralar.items()},
                                   "benzerlik": {ad: round(float(p[i]), 3) for ad, p in puanlar.items()},
                                   "son_sira": int((rrf > rrf[i]).sum()) + 1}
-        on = [int(i) for i in np.argsort(-rrf, kind="stable")[:TARIF_ON_ADAY]]
+        on = [int(i) for i in np.argsort(-rrf, kind="stable") if int(i) not in c.haric][:TARIF_ON_ADAY]
+        on = tekil(on, kartlar)
         sirali, qwen_puani = on, {}
         if self.tarif_siralayici:
             # Görsel eşleştirmede qwen reranker RRF'den iyi sıralıyor; ilk 20'yi görsel tarifine göre yeniden dizer.

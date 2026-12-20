@@ -127,8 +127,8 @@ def qwen_karsilastir(c: Calisma, dizin: Dizin, qwen: HizliReranker) -> None:
 
 def resim(kart) -> str:
     # Görsel sayfaya gömülür; sayfa başka bir cihazda da açılabilsin.
-    tur = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}.get(kart.gorsel.suffix.lower(), "jpeg")
-    return f"data:image/{tur};base64,{base64.b64encode(kart.gorsel.read_bytes()).decode()}"
+    tur = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}.get(kart.resim.suffix.lower(), "jpeg")
+    return f"data:image/{tur};base64,{base64.b64encode(kart.resim.read_bytes()).decode()}"
 
 
 STIL = """
@@ -177,6 +177,9 @@ def sayfa_yaz(c: Calisma, pipeline: Pipeline, dosya: Path = SONUC_SAYFASI) -> No
     e = html.escape
     kartlar = pipeline.dizin.kartlar
     llm = {l["adim"]: l for l in c.llm}
+    if "anlama" in llm:  # birleşik çağrı iki adımın yerini tutar
+        llm.setdefault("girdi_iyilestirme", llm["anlama"])
+        llm.setdefault("context_agent", llm["anlama"])
     rerank_no = {s.indeks: (no, s) for no, s in enumerate(c.rerank_secimleri, 1)}
     sonuc_no = {s.indeks: no for no, s in enumerate(c.secimler, 1)}
     qwen_no = {o["indeks"]: (no, o["puan"]) for no, o in enumerate(c.qwen["siralama"], 1)} if c.qwen else {}
