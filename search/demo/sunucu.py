@@ -326,6 +326,7 @@ class DahaIstegi(BaseModel):
 
 
 # "Daha fazla göster" için her aramanın gösterilmemiş adayları (LLM'siz, arama sırasıyla) bellekte tutulur.
+ILK_SONUC = 10  # ilk listede gösterilen meme sayısı; "daha fazla" bundan sonra 5'er açar
 DAHA_SAYFASI = 5
 DAHA_EN_FAZLA = 15
 daha_havuzu: OrderedDict[int, tuple[str, list[int]]] = OrderedDict()
@@ -431,7 +432,7 @@ def ara(veri: AramaIstegi, istek: Request):
             ayar = {"ayar": f"havuz{AYAR_HAVUZU}" + ("+puan" if puanli else "")}
         try:
             haric = haric_kumesi(veri.kufursuz, veri.tur)
-            c = durum["pipeline"].calistir(sorgu, k=5, haric=haric, **secenek)
+            c = durum["pipeline"].calistir(sorgu, k=ILK_SONUC, haric=haric, **secenek)
         except Exception as beklenmeyen:  # kullanıcıya düzgün bir mesaj gider, sorgu sınırdan düşer
             depo.sorgu_bitir(sorgu_id, "hata", time.perf_counter() - bas, None,
                              {"hata": type(beklenmeyen).__name__, "mesaj": str(beklenmeyen)[:300], "nezaket": denetim,

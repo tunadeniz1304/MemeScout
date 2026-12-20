@@ -6,7 +6,7 @@ const BEKLEME_YAZILARI = [
   'Ne demek istediğini anlamaya çalışıyorum…',
   'Havuzdaki meme\'ler arasında benzer durumlara bakıyorum…',
   'Adayları karşılaştırıyorum…',
-  'En uygun 5 meme’i seçiyorum…',
+  'En uygun 10 meme’i seçiyorum…',
 ]
 
 let sonSorguId = null
