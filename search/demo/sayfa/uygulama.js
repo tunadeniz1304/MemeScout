@@ -10,6 +10,7 @@ const BEKLEME_YAZILARI = [
 ]
 
 let sonSorguId = null
+let sonAramaNo = 0
 let araniyor = null // { baslangic: ms } arama sürerken
 let onizleme = []
 
@@ -42,7 +43,61 @@ function aramayiAc(ben) {
     $('#meme-sayisi').textContent = ben.meme_sayisi
     BEKLEME_YAZILARI[1] = `${ben.meme_sayisi} meme arasında benzer durumlara bakıyorum…`
   }
+  sablonSeridiniYaz()
   $('#sorgu').focus()
+}
+
+// --- kendi meme'ini yarat: şablon şeridi --------------------------------------------------------
+
+const SERIT_ILK = 12
+async function sablonSeridiniYaz() {
+  let veri
+  try { veri = await istek('/api/sablonlar') } catch { return }
+  const liste = [...veri.sablonlar].sort(() => Math.random() - 0.5)
+  const ciz = (adet) => $('#sablon-seridi').replaceChildren(...liste.slice(0, adet).map((s) => {
+    const li = oge('li')
+    const a = oge('a', 'sablon')
+    a.href = `/meme/${encodeURIComponent(s.id)}#uretici`
+    a.dataset.izle = 'sablon-sec'
+    const resim = document.createElement('img')
+    resim.src = `/gorsel/${encodeURIComponent(s.id)}`
+    resim.alt = ''
+    resim.loading = 'lazy'
+    a.append(resim, oge('span', '', s.ad))
+    li.append(a)
+    return li
+  }))
+  ciz(SERIT_ILK)
+  $('#yarat').hidden = !liste.length
+  $('#veya').hidden = !liste.length
+  $('#sablon-tumu').hidden = liste.length <= SERIT_ILK
+  $('#sablon-tumu').onclick = () => { ciz(liste.length); $('#sablon-tumu').hidden = true; kaydet('sablon_tumu', {}) }
+}
+
+// --- sana özel meme: arama sürerken arkada şablon aranır ----------------------------------------
+
+function sanaOzelYaz(veri, aramaNo) {
+  if (aramaNo !== sonAramaNo || !veri.memeler.length) return
+  $('#sana-ozel-liste').replaceChildren(...veri.memeler.map((m) => {
+    const kutu = oge('figure', 'ozel-meme')
+    const resim = document.createElement('img')
+    resim.src = m.gorsel
+    resim.alt = `${m.ad} şablonuyla üretilen meme`
+    const alt = oge('figcaption')
+    const ad = oge('a', 'meme-baglantisi', m.ad)
+    ad.href = `/meme/${encodeURIComponent(m.id)}#uretici`
+    ad.target = '_blank'
+    ad.rel = 'noopener'
+    ad.dataset.izle = 'ozel-sablon'
+    const eylemler = oge('div', 'meme-eylemleri')
+    eylemler.append(...uretimEylemleri(m.gorsel, `memescout-${m.id}`, m.ad))
+    alt.append(ad, eylemler)
+    kutu.append(resim, alt)
+    return kutu
+  }))
+  $('#sana-ozel').hidden = false
+  $('#sonuc-duzeni').classList.add('ozelli')
+  kaydet('sana_ozel_geldi', { adet: veri.memeler.length, sablonlar: veri.memeler.map((m) => m.id).join(',') })
 }
 
 function kalaniYaz(kalan) {
@@ -116,6 +171,11 @@ async function ara(ornektenMi) {
   $('#sonuclar').replaceChildren()
   beklemeyiBaslat()
   const govde = { sorgu, kufursuz: $('#kufursuz').checked, tur: secilenTur() }
+  const aramaNo = ++sonAramaNo
+  $('#sana-ozel').hidden = true
+  $('#sonuc-duzeni').classList.remove('ozelli')
+  // Arama sürerken arkada şablon aranır; uyan varsa sonuçların yanında hazır bir meme gösterilir.
+  istek('/api/sana_ozel', { sorgu, kufursuz: govde.kufursuz }).then((v) => sanaOzelYaz(v, aramaNo)).catch(() => {})
   try {
     sonAramayaEkle(sorgu)
     const veri = await istek('/api/ara', govde)

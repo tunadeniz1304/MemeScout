@@ -118,7 +118,8 @@ class Dizin:
             return np.load(yol)
         ONBELLEK.mkdir(exist_ok=True)
         print(f"{ad}: {len(metinler)} metin vektöre çevriliyor (yalnızca ilk seferde)...")
-        vek = self.model.encode(metinler, batch_size=16, normalize_embeddings=True, show_progress_bar=True)
+        vek = self.model.encode(metinler, batch_size=16, normalize_embeddings=True, show_progress_bar=True,
+                                convert_to_tensor=True).float().cpu().numpy()  # bf16 modelde de numpy float32
         np.save(yol, vek)
         return vek
 

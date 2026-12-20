@@ -13,9 +13,9 @@
   <meta property="og:image" content="{{OG_RESIM}}">
   <meta property="og:url" content="{{OG_URL}}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/sayfa/stil.css?v=10">
+  <link rel="stylesheet" href="/sayfa/stil.css?v=13">
 </head>
-<body class="meme-sayfasi" data-meme="{{KIMLIK}}" data-video="{{VIDEO}}">
+<body class="meme-sayfasi" data-meme="{{KIMLIK}}" data-video="{{VIDEO}}" data-sablon="{{SABLON}}">
   <header class="ust">
     <a class="marka" href="/" data-izle="marka">MemeScout</a>
     <span class="rozet">Arama denemesi</span>
@@ -38,13 +38,30 @@
       </div>
     </article>
 
+    <section class="uretici" id="uretici" hidden aria-labelledby="uretici-basligi">
+      <h2 id="uretici-basligi">Bu şablonla kendi meme'ini yap</h2>
+      <p class="soluk">Durumunu yaz, yazıları biz yerleştirelim. Beğenmezsen yazıları değiştirip yeniden bastırabilirsin.</p>
+      <form id="uretici-formu" class="uretici-formu">
+        <textarea id="uretici-durum" rows="2" maxlength="300" placeholder="ör. finale bir gün kaldı ve daha hiçbir konuya çalışmadım" aria-label="Durumun"></textarea>
+        <button type="submit" class="dugme ana" id="uretici-dugmesi" data-izle="meme-uret">Oluştur</button>
+      </form>
+      <p class="hata" id="uretici-hatasi" role="alert"></p>
+      <div class="uretim" id="uretim" hidden>
+        <img id="uretim-gorseli" alt="Üretilen meme">
+        <div class="uretim-yan">
+          <div id="uretim-kutulari" class="uretim-kutulari"></div>
+          <div class="meme-eylemleri" id="uretim-eylemleri"></div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <footer class="alt">
     <p>Bu bir deneme, sonuçlar hatalı olabilir.</p>
   </footer>
   <script src="/sayfa/ortak.js?v=5"></script>
-  <script src="/sayfa/kart.js?v=3"></script>
-  <script src="/sayfa/meme.js?v=2"></script>
+  <script src="/sayfa/kart.js?v=4"></script>
+  <script src="/sayfa/meme.js?v=3"></script>
 </body>
 </html>

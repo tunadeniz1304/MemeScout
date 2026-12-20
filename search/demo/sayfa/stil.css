@@ -348,6 +348,46 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
   .meme-bilgi h1 { font-size: 22px; }
 }
 
+/* ------------------------------------------------------------------ meme üretici */
+
+.veya { display: flex; align-items: center; gap: 14px; margin: 44px auto 0; max-width: 520px; color: var(--soluk); font-size: 13px; font-weight: 800; letter-spacing: .12em; }
+.veya::before, .veya::after { content: ""; flex: 1; height: 1px; background: var(--cizgi); }
+.yarat { margin: 22px auto 18px; text-align: center; }
+.yarat h2 { margin: 0; font-size: 17px; color: var(--govde); }
+.yarat .soluk { margin: 3px 0 12px; font-size: 13px; }
+.sablon-seridi { list-style: none; margin: 0 auto; padding: 0; max-width: 560px; display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; text-align: left; }
+.sablon { display: block; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; overflow: hidden; color: var(--govde); text-decoration: none; box-shadow: var(--golge); }
+.sablon:hover { border-color: var(--vurgu-koyu); }
+.sablon img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #f1f2f6; }
+.sablon span { display: block; padding: 4px 6px; font-size: 11px; font-weight: 600; line-height: 1.25; }
+body.sonuc-modu .yarat, body.sonuc-modu .veya { display: none; }
+body.sonuc-modu main:has(.sonuc-duzeni.ozelli) { max-width: 1240px; }
+.sonuc-duzeni.ozelli { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.sana-ozel { position: sticky; top: 16px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 14px; box-shadow: var(--golge); }
+.sana-ozel h2 { margin: 0; font-size: 17px; color: var(--vurgu-koyu); }
+.sana-ozel .soluk { margin: 4px 0 12px; font-size: 13px; }
+.sana-ozel-liste { display: flex; flex-direction: column; gap: 14px; }
+.ozel-meme { margin: 0; }
+.ozel-meme img { display: block; width: 100%; border-radius: 10px; }
+.ozel-meme figcaption { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-size: 14px; font-weight: 700; }
+.ozel-meme .meme-eylemleri { margin: 0; }
+.uretici { margin-top: 30px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; padding: 18px; box-shadow: var(--golge); scroll-margin-top: 16px; }
+.uretici h2 { margin: 0; font-size: 19px; }
+.uretici .soluk { margin: 4px 0 12px; font-size: 14px; }
+.uretici-formu { display: flex; gap: 10px; }
+.uretici-formu textarea { flex: 1; font: inherit; padding: 12px 14px; border: 1px solid var(--kenar); border-radius: 14px; resize: vertical; }
+.uretim { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
+.uretim img { display: block; width: 100%; border-radius: 12px; box-shadow: var(--golge); }
+.uretim-kutulari { display: flex; flex-direction: column; gap: 10px; }
+.uretim-kutusu { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--soluk); }
+.uretim-kutusu input { font: inherit; font-size: 15px; color: var(--govde); padding: 8px 10px; border: 1px solid var(--kenar); border-radius: 10px; }
+.uretim-kutulari .dugme { align-self: flex-start; padding: 8px 14px; background: var(--vurgu-acik); color: var(--vurgu-koyu); border-color: var(--vurgu-koyu); }
+@media (max-width: 900px) {
+  .sonuc-duzeni.ozelli { grid-template-columns: 1fr; }
+  .sana-ozel { position: static; order: -1; }
+  .uretim, .uretici-formu { grid-template-columns: 1fr; flex-direction: column; }
+}
+
 /* ------------------------------------------------------------------ dar ekran ve tercih */
 
 @media (max-width: 700px) {

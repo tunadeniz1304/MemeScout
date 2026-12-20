@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>MemeScout · Arama denemesi</title>
-  <link rel="stylesheet" href="/sayfa/stil.css?v=12">
+  <link rel="stylesheet" href="/sayfa/stil.css?v=14">
 </head>
 <body class="acilis">
   <header class="ust">
@@ -48,6 +48,13 @@
           <div class="son-liste" id="son-liste" role="group" aria-labelledby="son-basligi"></div>
           <button type="button" class="son-temizle" id="son-temizle" data-izle="son-aramalari-temizle">Temizle</button>
         </div>
+        <div class="veya" id="veya" hidden aria-hidden="true"><span>VEYA</span></div>
+        <section class="yarat" id="yarat" hidden aria-labelledby="yarat-basligi">
+          <h2 id="yarat-basligi">Kendi meme'ini yarat</h2>
+          <p class="soluk">Bir şablon seç, durumunu yaz; yazıları biz yerleştirelim.</p>
+          <ul class="sablon-seridi" id="sablon-seridi"></ul>
+          <button type="button" class="son-temizle" id="sablon-tumu" hidden data-izle="sablon-tumu">Tüm şablonları göster</button>
+        </section>
         <p class="kayit-notu">Deneme sürümü. Sistemi geliştirmek için aramalar, tıklamalar ve IP adresi kaydedilir; adın kaydedilmez.</p>
       </div>
       <p class="kalan" id="kalan" role="status"></p>
@@ -72,8 +79,17 @@
         </div>
       </div>
       <h2 id="sonuc-basligi" class="sonuc-basligi" tabindex="-1" hidden></h2>
-      <ol id="sonuclar" class="sonuclar"></ol>
-      <button type="button" id="daha-dugmesi" class="daha-dugmesi" hidden data-izle="daha-fazla">Daha fazla göster</button>
+      <div class="sonuc-duzeni" id="sonuc-duzeni">
+        <div class="sonuc-sutunu">
+          <ol id="sonuclar" class="sonuclar"></ol>
+          <button type="button" id="daha-dugmesi" class="daha-dugmesi" hidden data-izle="daha-fazla">Daha fazla göster</button>
+        </div>
+        <aside class="sana-ozel" id="sana-ozel" hidden aria-labelledby="sana-ozel-basligi">
+          <h2 id="sana-ozel-basligi">Sana özel meme de oluşturduk</h2>
+          <p class="soluk">Durumuna uyan şablonlara senin cümlenle yazdık.</p>
+          <div id="sana-ozel-liste" class="sana-ozel-liste"></div>
+        </aside>
+      </div>
       <p id="katki-cagrisi" class="katki-cagrisi" hidden>Aradığın meme burada yok muydu? <a href="/katki" data-izle="katki-cagrisi">Yükle, bir sonraki sürüme ekleyelim</a></p>
       <details id="ayrinti" class="ayrinti" hidden data-izle="nasil-bulundu">
         <summary>Nasıl bulundu?</summary>
@@ -92,7 +108,7 @@
     <p>Sistemi geliştirmek için aramaların, tıklamaların ve bekleme sürelerin; kötüye kullanımı fark edebilmek için de IP adresin kaydedilir. Adın kaydedilmez.</p>
   </footer>
   <script src="/sayfa/ortak.js?v=5"></script>
-  <script src="/sayfa/kart.js?v=3"></script>
-  <script src="/sayfa/uygulama.js?v=17"></script>
+  <script src="/sayfa/kart.js?v=4"></script>
+  <script src="/sayfa/uygulama.js?v=19"></script>
 </body>
 </html>

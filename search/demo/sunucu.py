@@ -19,6 +19,7 @@ import json
 import os
 import random
 import re
+import secrets
 import sys
 import tempfile
 import threading
@@ -54,9 +55,10 @@ from depo import KATKI_KAPANDI, TR, Depo, SinirAsildi  # noqa: E402
 from dizin import MODEL_ADI, Dizin  # noqa: E402
 from modeller import LLM, HizliReranker, KararModeli, YedekliLLM  # noqa: E402
 from pipeline import Pipeline, kayit_sozlugu, tekil  # noqa: E402
+from uretici import Uretici  # noqa: E402
 from veri import kartlari_oku  # noqa: E402
 
-PORT = 8765
+PORT = int(os.environ.get("DEMO_PORT", "8765"))
 CEREZ = "memescout_demo"
 EN_UZUN_SORGU = 300
 OLAY_SINIRI = 200      # kimliği olan tarayıcıdan tek istekte en fazla olay
@@ -162,7 +164,9 @@ async def yasam(_):
     anyio.to_thread.current_default_thread_limiter().total_tokens = IS_PARCACIGI
     if CIHAZ == "cuda":
         torch.cuda.set_per_process_memory_fraction(EKRAN_KARTI_PAYI)
-    model = SentenceTransformer(MODEL_ADI, device=CIHAZ)
+    # DEMO_YARIM=1: model bf16 yüklenir (~1,1 GB); belleği dar bilgisayarda deneme sunucusu için
+    yarim = {"model_kwargs": {"torch_dtype": torch.bfloat16}} if os.environ.get("DEMO_YARIM") == "1" else {}
+    model = SentenceTransformer(MODEL_ADI, device=CIHAZ, **yarim)
     model.max_seq_length = 256
     dizin = TopluDizin(kartlari_oku(), model)
     durum["dizin"] = dizin
@@ -178,6 +182,7 @@ async def yasam(_):
     # Router varsayılan olarak girdi iyileştirmenin tarif olasılığını kullanır; DEMO_ROUTER=clef evren'deki clef'e döner.
     karar = KararModeli() if os.environ.get("DEMO_ROUTER", "llm") == "clef" else None
     durum["pipeline"] = Pipeline(dizin, karar, durum["llm"], tarif_siralayici=HizliReranker(), iyilestir=True)
+    durum["uretici"] = Uretici(dizin)
     print(f"Hazır: {len(dizin.kartlar)} meme, bge-m3 {CIHAZ}, aynı anda {ES_ZAMANLI_ARAMA} arama. "
           f"Site http://127.0.0.1:{PORT}, rapor http://127.0.0.1:{PORT}/rapor", flush=True)
     yield
@@ -471,6 +476,106 @@ def ara(veri: AramaIstegi, istek: Request):
             aktif.discard(kimlik)
 
 
+# --- şablondan meme üretme -------------------------------------------------------------------
+
+URETILEN = VERI_DOSYASI.parent / "uretilen"
+uretim_yeri = threading.BoundedSemaphore(4)  # aynı anda en fazla bu kadar üretim; her biri bir LLM çağrısı yapar
+
+
+class UretIstegi(BaseModel):
+    sablon_id: str
+    durum: str = ""
+    kutular: list[str] | None = None  # verilirse LLM'e gidilmez, yalnızca yazılar yeniden basılır
+    kufursuz: bool = True
+
+
+class SanaOzelIstegi(BaseModel):
+    sorgu: str
+    kufursuz: bool = True
+
+
+def _kaydet_uretilen(veri: bytes) -> str:
+    URETILEN.mkdir(parents=True, exist_ok=True)
+    ad = f"{secrets.token_hex(10)}.webp"
+    (URETILEN / ad).write_bytes(veri)
+    return f"/uretilen/{ad}"
+
+
+def _uretim(uretici, sablon_id: str, yazilar: list[str]) -> dict:
+    return {**uretici.ozet(sablon_id), "yazilar": yazilar, "gorsel": _kaydet_uretilen(uretici.bas(sablon_id, yazilar))}
+
+
+@app.get("/api/sablonlar")
+def sablonlar(istek: Request):
+    """Ana sayfadaki "Kendi meme'ini yarat" listesi: üretimde kullanılabilen şablonlar."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    uretici = durum["uretici"]
+    return {"sablonlar": [{"id": sid, "ad": uretici.sablonlar[sid]["ad"]} for sid in uretici.idler]}
+
+
+@app.post("/api/uret")
+def uret(veri: UretIstegi, istek: Request):
+    """Kullanıcının seçtiği şablon ve durum: kutu yazıları LLM'le yazılır, görsele basılır. `kutular` verilirse
+    kullanıcının düzelttiği yazılar LLM'siz yeniden basılır."""
+    kimlik = ziyaretci(istek)
+    if not kimlik:
+        return hata_yaniti(401, YENILE)
+    uretici = durum["uretici"]
+    if veri.sablon_id not in uretici.sablonlar:
+        return hata_yaniti(404, "Bu şablonla meme üretilemiyor.")
+    if veri.kutular is not None:
+        yazilar = [" ".join(str(k).split())[:120] for k in veri.kutular]
+        if nezaket.tara(" ".join(yazilar))["kesin"]:
+            return hata_yaniti(422, "Yazılarda küfür var; biraz daha nazik yazar mısın?")
+        return _uretim(uretici, veri.sablon_id, yazilar)
+    metin = " ".join(veri.durum.split())[:EN_UZUN_SORGU]
+    if len(metin) < 3:
+        return hata_yaniti(422, "Durumunu biraz daha anlat.")
+    if not uretim_yeri.acquire(blocking=False):
+        return hata_yaniti(503, "Şu an çok yoğun; birkaç saniye sonra yeniden dene.")
+    try:
+        yazilar, _ = uretici.doldur(durum["llm"], metin, [veri.sablon_id], kufursuz=veri.kufursuz)
+    except Exception:
+        return hata_yaniti(502, "Yazılar şu an yazılamadı; biraz sonra yeniden dene.")
+    finally:
+        uretim_yeri.release()
+    if veri.sablon_id not in yazilar:
+        return {"uymadi": True, **uretici.ozet(veri.sablon_id)}
+    return _uretim(uretici, veri.sablon_id, yazilar[veri.sablon_id])
+
+
+@app.post("/api/sana_ozel")
+def sana_ozel(veri: SanaOzelIstegi, istek: Request):
+    """Arama sürerken arkada çalışır: sorguya ALT_SINIR'ı geçen şablon varsa onlarla meme üretir, yoksa boş döner."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    sorgu = " ".join(veri.sorgu.split())[:EN_UZUN_SORGU]
+    bulgu = nezaket.tara(sorgu)
+    if len(sorgu) < 3 or bulgu["kesin"] or bulgu["supheli"]:
+        return {"memeler": []}
+    uretici = durum["uretici"]
+    secilen = uretici.sec(sorgu)
+    if not secilen:
+        return {"memeler": []}
+    if not uretim_yeri.acquire(blocking=False):
+        return {"memeler": []}
+    try:
+        yazilar, _ = uretici.doldur(durum["llm"], sorgu, [sid for sid, _ in secilen], kufursuz=veri.kufursuz)
+    except Exception:
+        return {"memeler": []}
+    finally:
+        uretim_yeri.release()
+    return {"memeler": [{**_uretim(uretici, sid, yazilar[sid]), "puan": round(p, 3)} for sid, p in secilen if sid in yazilar]}
+
+
+@app.get("/uretilen/{ad}")
+def uretilen(ad: str):
+    if not re.fullmatch(r"[0-9a-f]{20}\.webp", ad) or not (URETILEN / ad).is_file():
+        return hata_yaniti(404, "Bulunamadı.")
+    return FileResponse(URETILEN / ad, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.post("/api/daha")
 def daha(veri: DahaIstegi, istek: Request):
     """Aynı aramanın sıradaki adayları; LLM çağrısı yok, anında döner. Yalnızca aramayı yapan tarayıcı alabilir."""
@@ -541,7 +646,7 @@ def meme_sayfasi(meme_id: str, istek: Request):
     uyari = "".join(f"<span class='etiket uyari'>{h(_etiket(e))}</span>" for e in kart.uyari)
     sablon = (SAYFA / "meme.html").read_text(encoding="utf-8")
     alanlar = {
-        "AD": h(kart.ad), "KIMLIK": h(kart.id), "KIMLIK_URL": kimlik, "VIDEO": "1" if kart.video else "0",
+        "AD": h(kart.ad), "KIMLIK": h(kart.id), "KIMLIK_URL": kimlik, "VIDEO": "1" if kart.video else "0", "SABLON": "1" if kart.id in durum["uretici"].sablonlar else "0",
         "OG_RESIM": h(f"{kok}/gorsel/{kimlik}/onizleme"), "OG_URL": h(f"{kok}/meme/{kimlik}"),
         "OG_ACIKLAMA": h(kart.durum), "DURUM": h(kart.durum),
         "KAYNAK": f"<p class='kaynak'>{h(kart.kaynak)}</p>" if kart.kaynak else "",

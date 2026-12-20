@@ -88,6 +88,42 @@ function kopyalaDugmesi(sonuc, sira, sorguId) {
   return dugme
 }
 
+// Hazır bir dosyayı (ör. üretilen meme) paylaşır; telefonda paylaşım menüsü, masaüstünde indirme. Sonucu döndürür.
+async function dosyaPaylas(adres, ad, baslik) {
+  const yanit = await fetch(adres, { credentials: 'same-origin' })
+  if (!yanit.ok) throw new Error(String(yanit.status))
+  const blob = await yanit.blob()
+  const dosya = new File([blob], `${ad}.webp`, { type: blob.type || 'image/webp' })
+  if (navigator.canShare && navigator.canShare({ files: [dosya] })) {
+    try { await navigator.share({ files: [dosya], title: baslik }); return 'paylasildi' }
+    catch (hata) { return hata && hata.name === 'AbortError' ? 'vazgecildi' : 'hata' }
+  }
+  await indir(adres, ad)
+  return 'indirildi'
+}
+
+function uretimEylemleri(adres, ad, baslik) {
+  const paylas = oge('button', 'kart-eylem')
+  paylas.type = 'button'
+  paylas.dataset.izle = 'uretim-paylas'
+  const yazi = oge('span', '', 'Paylaş')
+  paylas.append(simge('M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6'), yazi)
+  paylas.addEventListener('click', async () => {
+    paylas.disabled = true
+    const sonuc = await dosyaPaylas(adres, ad, baslik).catch(() => 'hata')
+    yazi.textContent = { paylasildi: 'Paylaşıldı', indirildi: 'İndirildi', vazgecildi: 'Paylaş', hata: 'Olmadı' }[sonuc]
+    paylas.disabled = false
+    setTimeout(() => { yazi.textContent = 'Paylaş' }, 2500)
+    kaydet('uretim_paylas', { sonuc })
+  })
+  const indirme = oge('a', 'kart-eylem')
+  indirme.href = adres
+  indirme.download = `${ad}.webp`
+  indirme.dataset.izle = 'uretim-indir'
+  indirme.append(simge('M12 3v12M7 10l5 5 5-5M5 21h14'), oge('span', '', 'İndir'))
+  return [paylas, indirme]
+}
+
 async function indir(adres, ad) {
   const yanit = await fetch(adres, { credentials: 'same-origin' })
   if (!yanit.ok) throw new Error(String(yanit.status))

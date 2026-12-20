@@ -6,6 +6,7 @@ sayfa.ekran = () => 'meme'
 const MEME_ID = document.body.dataset.meme
 const VIDEO = document.body.dataset.video === '1'
 const AD = document.querySelector('h1').textContent
+const SABLON = document.body.dataset.sablon === '1'
 
 async function basla() {
   try {
@@ -16,6 +17,7 @@ async function basla() {
   }
   medyayiYaz()
   eylemleriYaz()
+  if (SABLON) ureticiyiAc()
   kaydet('meme_sayfasi_acildi', { meme_id: MEME_ID })
 }
 
@@ -49,6 +51,70 @@ function eylemleriYaz() {
   indir.append(simge('M12 3v12M7 10l5 5 5-5M5 21h14'), oge('span', '', 'İndir'))
   indir.addEventListener('click', () => kaydet('indir', { meme_id: MEME_ID }))
   eylemler.append(indir)
+}
+
+// --- şablondan meme üretme --------------------------------------------------------------
+
+let sonUretim = null
+
+function ureticiyiAc() {
+  $('#uretici').hidden = false
+  $('#uretici-formu').addEventListener('submit', (olay) => { olay.preventDefault(); uret() })
+  $('#uretici-durum').addEventListener('keydown', (olay) => {
+    if (olay.key === 'Enter' && !olay.shiftKey) { olay.preventDefault(); uret() }
+  })
+}
+
+function kufursuzMu() {
+  try { return localStorage.getItem('kufursuz') !== 'hayir' } catch { return true }
+}
+
+async function uret(kutular) {
+  const dugme = $('#uretici-dugmesi')
+  const durum = $('#uretici-durum').value.trim()
+  if (!kutular && durum.length < 3) { $('#uretici-hatasi').textContent = 'Durumunu biraz daha anlat.'; return }
+  dugme.disabled = true
+  dugme.textContent = kutular ? 'Basılıyor…' : 'Yazılıyor…'
+  $('#uretici-hatasi').textContent = ''
+  try {
+    const veri = await istek('/api/uret', { sablon_id: MEME_ID, durum, kutular, kufursuz: kufursuzMu() })
+    if (veri.uymadi) {
+      $('#uretici-hatasi').textContent = 'Bu durum bu şablona pek uymadı; başka bir şablon dene ya da durumu farklı anlat.'
+      kaydet('uretim_uymadi', { meme_id: MEME_ID })
+      return
+    }
+    sonUretim = veri
+    uretimiYaz(veri)
+    kaydet(kutular ? 'uretim_duzeltildi' : 'uretim_yapildi', { meme_id: MEME_ID })
+  } catch (hata) {
+    $('#uretici-hatasi').textContent = hata.message
+  } finally {
+    dugme.disabled = false
+    dugme.textContent = 'Oluştur'
+  }
+}
+
+function uretimiYaz(veri) {
+  $('#uretim').hidden = false
+  $('#uretim-gorseli').src = veri.gorsel
+  const kutular = $('#uretim-kutulari')
+  kutular.replaceChildren(...veri.kutular.map((b, i) => {
+    const etiket = oge('label', 'uretim-kutusu')
+    etiket.append(oge('span', '', `${b.no}. kutu (${b.konum})`))
+    const girdi = document.createElement('input')
+    girdi.type = 'text'
+    girdi.maxLength = 120
+    girdi.value = veri.yazilar[i] || ''
+    etiket.append(girdi)
+    return etiket
+  }))
+  const guncelle = oge('button', 'dugme', 'Yazıları güncelle')
+  guncelle.type = 'button'
+  guncelle.dataset.izle = 'uretim-guncelle'
+  guncelle.addEventListener('click', () => uret([...kutular.querySelectorAll('input')].map((g) => g.value)))
+  kutular.append(guncelle)
+  $('#uretim-eylemleri').replaceChildren(...uretimEylemleri(veri.gorsel, `memescout-${MEME_ID}`, AD))
+  $('#uretim').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
 }
 
 basla()
