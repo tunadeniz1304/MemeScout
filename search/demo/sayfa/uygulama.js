@@ -72,7 +72,7 @@ function beklemeyiBaslat() {
   const baslangic = performance.now()
   let yazi = 0
   $('#bekleme-yazisi').textContent = BEKLEME_YAZILARI[0]
-  $('#bekleme-suresi').textContent = 'Bir arama 10-20 saniye sürebilir.'
+  $('#bekleme-suresi').textContent = 'Bir arama birkaç saniye sürer.'
   $('#bekleme').hidden = false
   beklemeZamanlayicilari = [
     setInterval(() => {
@@ -82,8 +82,8 @@ function beklemeyiBaslat() {
     // Geçen süre görünür; beklenenden uzun sürünce takılmadığı söylenir.
     setInterval(() => {
       const saniye = Math.round((performance.now() - baslangic) / 1000)
-      $('#bekleme-suresi').textContent = saniye < 15
-        ? `${saniye} sn · bir arama 10-20 saniye sürebilir.`
+      $('#bekleme-suresi').textContent = saniye < 8
+        ? `${saniye} sn · bir arama birkaç saniye sürer.`
         : `${saniye} sn · biraz uzun sürdü, birazdan hazır.`
     }, 1000),
   ]
@@ -116,58 +116,33 @@ async function ara(ornektenMi) {
   $('#sonuclar').replaceChildren()
   beklemeyiBaslat()
   const govde = { sorgu, kufursuz: $('#kufursuz').checked, tur: secilenTur() }
-  const bu = araniyor
-  // Önce göster, sonra iyileştir: LLM'siz ön sonuç hemen gelir, tam sonuç gelince liste yerinde güncellenir.
-  istek('/api/hizli', govde).then((on) => {
-    if (araniyor !== bu || !on.sonuclar.length) return
-    bu.onSonuc = Math.round(performance.now() - bu.baslangic)
-    beklemeyiBitir()
-    onSonuclariYaz(on, sorgu)
-    kaydet('on_sonuc_geldi', { bekleme_ms: bu.onSonuc })
-  }).catch(() => {})
   try {
     sonAramayaEkle(sorgu)
     const veri = await istek('/api/ara', govde)
     const bekleme = Math.round(performance.now() - araniyor.baslangic)
-    const onGosterildi = !!araniyor.onSonuc
     araniyor = null
     beklemeyiBitir()
-    $('#iyilesiyor').hidden = true
     sonSorguId = veri.sorgu_id
     if (veri.engel) {
       kaydet('arama_durduruldu', { sorgu_id: veri.sorgu_id, bekleme_ms: bekleme, tur: veri.engel.tur, oneri: veri.engel.oneri ? 1 : 0 })
       engeliYaz(veri.engel)
     } else {
-      kaydet('sonuc_geldi', { sorgu_id: veri.sorgu_id, bekleme_ms: bekleme, sonuc_sayisi: veri.sonuclar.length, on_sonuc: onGosterildi ? 1 : 0 })
-      sonuclariYaz(veri, sorgu, onGosterildi)
+      kaydet('sonuc_geldi', { sorgu_id: veri.sorgu_id, bekleme_ms: bekleme, sonuc_sayisi: veri.sonuclar.length })
+      sonuclariYaz(veri, sorgu)
     }
     kalaniYaz(veri.kalan)
   } catch (hata) {
     const bekleme = Math.round(performance.now() - araniyor.baslangic)
-    const onGosterildi = !!araniyor.onSonuc
     araniyor = null
     beklemeyiBitir()
-    $('#iyilesiyor').hidden = true
     kaydet('arama_hatasi', { durum: hata.durum, bekleme_ms: bekleme })
-    // Ön sonuç ekrandaysa kalır; kullanıcı yine bir şey görür.
-    $('#arama-hatasi').textContent = onGosterildi ? 'Sonuçlar iyileştirilemedi; şimdilik ilk bulunanları görüyorsun.' : hata.message
+    $('#arama-hatasi').textContent = hata.message
   } finally {
     $('#ara-dugmesi').disabled = false
   }
 }
 
-function onSonuclariYaz(veri, sorgu) {
-  const kisa = sorgu.length > 60 ? `${sorgu.slice(0, 57)}…` : sorgu
-  const baslik = $('#sonuc-basligi')
-  baslik.textContent = `“${kisa}” için ilk bulunanlar`
-  baslik.hidden = false
-  $('#iyilesiyor').hidden = false
-  $('#sonuclar').classList.add('on-sonuc')
-  $('#sonuclar').replaceChildren(...veri.sonuclar.map((sonuc, i) => sonucKarti(sonuc, i + 1, null)))
-}
-
-function sonuclariYaz(veri, sorgu, onGosterildi = false) {
-  $('#sonuclar').classList.remove('on-sonuc')
+function sonuclariYaz(veri, sorgu) {
   if (veri.uyari) { $('#uyari').textContent = veri.uyari; $('#uyari').hidden = false }
   const kisa = sorgu.length > 60 ? `${sorgu.slice(0, 57)}…` : sorgu
   const baslik = $('#sonuc-basligi')
@@ -181,8 +156,7 @@ function sonuclariYaz(veri, sorgu, onGosterildi = false) {
   $('#daha-dugmesi').hidden = !veri.daha_var
   $('#katki-cagrisi').hidden = false // aradığı meme yoksa yükleyebilsin
   ayrintiyiYaz(veri.ayrinti)
-  // Ön sonuç zaten ekrandaysa sayfa kaydırılmaz; kullanıcı baktığı yerde kalır.
-  if (!onGosterildi) baslik.focus() // ekran okuyucu ve klavye sonuçlardan başlar
+  baslik.focus() // ekran okuyucu ve klavye sonuçlardan başlar
 }
 
 // "Daha fazla göster": aynı aramanın sıradaki adayları; LLM'siz olduğu için anında gelir.

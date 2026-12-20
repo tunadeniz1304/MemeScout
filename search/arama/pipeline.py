@@ -182,18 +182,6 @@ class Pipeline:
         c.sureler["toplam"] = time.perf_counter() - bas
         return c
 
-    def hizli(self, sorgu: str, k: int = 5, haric: frozenset[int] = frozenset()) -> list[int]:
-        """LLM'siz ön sonuç: kullanıcının ham cümlesi durum, tarif ve anahtar kelime kanallarında aranıp RRF ile
-        birleştirilir. Sayfa bunu tam arama bitene kadar gösterir; ~0,1-0,3 sn sürer, kota harcamaz."""
-        q = self.dizin.vektor(sorgu)
-        durum, _ = self.dizin.durum_puani(q)
-        puanlar = {"durum": durum, "tarif": self.dizin.tarif_puani(q),
-                   "anahtar kelime": self.dizin.anahtar_puani(sorgu)}
-        rrf, _ = rrf_birlestir(puanlar, gecersiz_sifir={"anahtar kelime"}, agirlik={"tarif": 0.5})
-        if haric:
-            rrf[list(haric)] = -np.inf
-        return [int(i) for i in np.argsort(-rrf, kind="stable")[:k] if np.isfinite(rrf[i])]
-
     def _durum_yolu(self, c: Calisma, q: np.ndarray, k: int, ek_adaylar: list[Aday], aday_sayisi: int = ADAY_SAYISI,
                     gercek_puan: bool = False) -> list[Secim]:
         kartlar = self.dizin.kartlar

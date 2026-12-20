@@ -468,21 +468,6 @@ def ara(veri: AramaIstegi, istek: Request):
             aktif.discard(kimlik)
 
 
-@app.post("/api/hizli")
-def hizli(veri: AramaIstegi, istek: Request):
-    """Tam arama sürerken sayfanın hemen gösterdiği ön sonuç: LLM yok, arama hakkından düşmez, kayda girmez.
-    Küfür taramasına takılabilecek sorguda ön sonuç gösterilmez; karar tam aramanındır."""
-    if not ziyaretci(istek):
-        return hata_yaniti(401, YENILE)
-    sorgu = " ".join(veri.sorgu.split())[:EN_UZUN_SORGU]
-    bulgu = nezaket.tara(sorgu)
-    if len(sorgu) < 2 or bulgu["kesin"] or bulgu["supheli"] or (bulgu["tuna"] and bulgu["hakaret"]):
-        return {"sonuclar": []}
-    kartlar = durum["dizin"].kartlar
-    sira = durum["pipeline"].hizli(sorgu, k=5, haric=haric_kumesi(veri.kufursuz, veri.tur))
-    return {"sonuclar": [ek_sonuc(kartlar[i]) for i in sira]}
-
-
 @app.post("/api/daha")
 def daha(veri: DahaIstegi, istek: Request):
     """Aynı aramanın sıradaki adayları; LLM çağrısı yok, anında döner. Yalnızca aramayı yapan tarayıcı alabilir."""
