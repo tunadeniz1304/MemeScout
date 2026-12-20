@@ -216,7 +216,8 @@ def aday_satiri(no: int, kart: Kart, gorsel: bool = False) -> str:
 
 def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | None, adaylar: list[Kart],
            k: int = 5, model: str | None = None, tarif_de: bool = False,
-           router: dict | None = None, anlam: str | None = None, gercek_puan: bool = False) -> tuple[list[dict], dict]:
+           router: dict | None = None, anlam: str | None = None, gercek_puan: bool = False,
+           isim_idleri: frozenset[str] = frozenset()) -> tuple[list[dict], dict]:
     """`tarif_de`: Router emin olamadı ve adaylara tarif yolunun memleri de eklendi. Adayların görsel tarifi de
     gösterilir; `router` (mod ve olasılıklar) reranker'a hangi okumanın ağır bastığını söyler.
     `gercek_puan`: puan sıradan bağımsız, gerçek uyuma göre verilir ve reranker uymayanı seçmeyebilir. 5 Kasım oy
@@ -246,6 +247,9 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
         olasilik = router["olasiliklar"]
         tahmin = (f" Router'ın tahmini: görsel tarifi %{olasilik.get('tarif', 0) * 100:.0f}, "
                   f"durum %{olasilik.get('durum', 0) * 100:.0f}.")
+    isim_kurali = ('\n- Mesajda geçen kişi ya da yapım, ★ işaretli adayların adında, kaynağında ya da anahtar kelimelerinde geçiyor. '
+                   'Kullanıcı büyük olasılıkla o kişinin meme\'ini arıyor: durumu da uyan ★ adaylarını öne al, '
+                   'en az birini seç.') if isim_idleri else ""
     tarif_kurali = (('\n- Mesaj bir durumu anlatıyor da olabilir, aranan memin görselini tarif ediyor da olabilir.' + tahmin
                      + ' Hangisi ağır basıyorsa önce ona uyan memleri seç: tarif ağır basıyorsa "görsel" alanı tarife '
                      'uyanları, durum ağır basıyorsa durumu uyanları. İkisine de uymayanı seçme.') if tarif_de else "")
@@ -272,7 +276,7 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
 - Ölçüt: Memin anlattığı durum ve tepki kullanıcının durumuna uyuyor mu? Konu benzerliği tek başına yetmez.
 - Mesaj, bir memin "uygun değil" alanındaki bir duruma benziyorsa o memi seçme.
 - Ton isteği varsa ona uyan memleri öne al.
-- İlk seçim, hangi tepkiye ait olursa olsun en uygun mem olsun. Sonraki seçimlerde, uygun adaylar varsa farklı tepkileri anlatan memler de seç.{tepki_kurali}{tarif_kurali}
+- İlk seçim, hangi tepkiye ait olursa olsun en uygun mem olsun. Sonraki seçimlerde, uygun adaylar varsa farklı tepkileri anlatan memler de seç.{tepki_kurali}{tarif_kurali}{isim_kurali}
 {puan_kurali}"""
     kullanici = f"""Kullanıcının mesajı: "{alinti(sorgu)}"
 {anlam_metni(sorgu, anlam)}{iskelet}{ton_metni(ton)}
@@ -280,7 +284,7 @@ def rerank(llm: LLM, sorgu: str, context: dict | None, ton: dict[str, int] | Non
 {kurallar}
 
 Adaylar:
-""" + "\n".join(aday_satiri(i, a, gorsel=tarif_de) for i, a in enumerate(adaylar, 1))
+""" + "\n".join(("★ " if a.id in isim_idleri else "") + aday_satiri(i, a, gorsel=tarif_de) for i, a in enumerate(adaylar, 1))
     cevap, bilgi = llm.json_iste(RR_SISTEM, kullanici, sema, "reranker", model=model)
     bilgi["istem"] = kullanici
     gecerli, gorulen = [], set()
