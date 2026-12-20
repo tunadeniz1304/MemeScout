@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <script src="/sayfa/gozcu.js?v=5"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{AD}} · MemeScout</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MemeScout">
+  <meta property="og:title" content="{{AD}}">
+  <meta property="og:description" content="{{OG_ACIKLAMA}}">
+  <meta property="og:image" content="{{OG_RESIM}}">
+  <meta property="og:url" content="{{OG_URL}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/sayfa/stil.css?v=10">
+</head>
+<body class="meme-sayfasi" data-meme="{{KIMLIK}}" data-video="{{VIDEO}}">
+  <header class="ust">
+    <a class="marka" href="/" data-izle="marka">MemeScout</a>
+    <span class="rozet">Arama denemesi</span>
+    <a class="ust-baglanti" href="/" data-izle="aramaya-don"><span aria-hidden="true">←</span>Aramaya dön</a>
+  </header>
+
+  <main class="meme-ana">
+    <p id="acilis-durumu" class="acilis-durumu" role="status">Yükleniyor…</p>
+    <p id="acilis-hatasi" class="hata" role="alert"></p>
+
+    <article class="meme-detay">
+      <div class="meme-medya" id="meme-medya" data-izle="meme-medya"></div>
+      <div class="meme-bilgi">
+        <h1>{{AD}}</h1>
+        {{KAYNAK}}
+        <div class="meme-eylemleri" id="meme-eylemleri"></div>
+        <p class="meme-durum">{{DURUM}}</p>
+        {{REPLIK}}
+        <section>
+          <h2>Ne zaman atılır?</h2>
+          <ul>{{ORNEKLER}}</ul>
+        </section>
+        <section>
+          <h2>Ne zaman atılmaz?</h2>
+          <ul>{{UYGUNSUZ}}</ul>
+        </section>
+        <section>
+          <h2>Nereden çıktı?</h2>
+          <p>{{KULTUR}}</p>
+        </section>
+        <div class="etiketler">{{ETIKETLER}}</div>
+      </div>
+    </article>
+
+    <section class="benzerler" aria-labelledby="benzer-basligi">
+      <h2 id="benzer-basligi">Benzer meme'ler</h2>
+      <ul class="benzer-izgara" id="benzer-izgara"></ul>
+    </section>
+  </main>
+
+  <footer class="alt">
+    <p>Bu bir deneme, sonuçlar hatalı olabilir.</p>
+  </footer>
+  <script src="/sayfa/ortak.js?v=5"></script>
+  <script src="/sayfa/kart.js?v=3"></script>
+  <script src="/sayfa/meme.js?v=1"></script>
+</body>
+</html>

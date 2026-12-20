@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>MemeScout · Arama denemesi</title>
-  <link rel="stylesheet" href="/sayfa/stil.css?v=8">
+  <link rel="stylesheet" href="/sayfa/stil.css?v=10">
 </head>
 <body class="acilis">
   <header class="ust">
@@ -34,15 +34,29 @@
       </form>
 
       <div class="filtre-alani">
+        <fieldset class="tur-secimi" data-izle="tur-filtresi">
+          <legend class="gorunmez">Hangi tür meme'ler gelsin</legend>
+          <label><input type="radio" name="tur" value="hepsi" checked><span>Hepsi</span></label>
+          <label><input type="radio" name="tur" value="resim"><span>Resim</span></label>
+          <label><input type="radio" name="tur" value="video"><span>Video</span></label>
+        </fieldset>
         <label class="filtre" data-izle="kufur-filtresi"><input type="checkbox" id="kufursuz" checked> Küfürlü meme'leri gösterme</label>
       </div>
       <div class="ornek-alani">
+        <div id="son-aramalar" class="son-aramalar" hidden>
+          <p class="son-basligi" id="son-basligi">Son aramaların</p>
+          <div class="son-liste" id="son-liste" role="group" aria-labelledby="son-basligi"></div>
+          <button type="button" class="son-temizle" id="son-temizle" data-izle="son-aramalari-temizle">Temizle</button>
+        </div>
         <p class="kayit-notu">Deneme sürümü. Sistemi geliştirmek için aramalar, tıklamalar ve IP adresi kaydedilir; adın kaydedilmez.</p>
       </div>
       <p class="kalan" id="kalan" role="status"></p>
 
       <div id="bekleme" class="bekleme" hidden>
-        <div class="serit" id="serit" aria-hidden="true"></div>
+        <figure class="bekleme-video" aria-hidden="true">
+          <video id="bekleme-videosu" src="/sayfa/bekleme.mp4" poster="/sayfa/bekleme.jpg" muted loop playsinline preload="auto"></video>
+          <figcaption>MemeScout arşivindeki en iyi içerikleri arıyoruz…</figcaption>
+        </figure>
         <div class="ilerleme" aria-hidden="true"><span></span></div>
         <p id="bekleme-yazisi" role="status"></p>
         <p class="bekleme-suresi" id="bekleme-suresi"></p>
@@ -78,6 +92,7 @@
     <p>Sistemi geliştirmek için aramaların, tıklamaların ve bekleme sürelerin; kötüye kullanımı fark edebilmek için de IP adresin kaydedilir. Adın kaydedilmez.</p>
   </footer>
   <script src="/sayfa/ortak.js?v=5"></script>
-  <script src="/sayfa/uygulama.js?v=11"></script>
+  <script src="/sayfa/kart.js?v=3"></script>
+  <script src="/sayfa/uygulama.js?v=14"></script>
 </body>
 </html>

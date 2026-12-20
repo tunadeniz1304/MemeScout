@@ -64,31 +64,17 @@ $('#sorgu').addEventListener('keydown', (olay) => {
 let beklemeZamanlayicilari = []
 
 function beklemeyiBaslat() {
-  const serit = $('#serit')
-  const secilen = [...onizleme].sort(() => Math.random() - 0.5).slice(0, 8)
-  serit.replaceChildren(...secilen.map((id) => {
-    const resim = document.createElement('img')
-    resim.src = `/gorsel/${encodeURIComponent(id)}`
-    resim.alt = ''
-    return resim
-  }))
-  const resimler = [...serit.children]
+  // Arşivde belge arayan hayalet: sessiz, döngüde. Hareket azaltma açıksa yalnızca ilk karesi görünür.
+  const video = $('#bekleme-videosu')
+  video.muted = true
+  video.currentTime = 0
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play?.().catch(() => {})
   const baslangic = performance.now()
   let yazi = 0
   $('#bekleme-yazisi').textContent = BEKLEME_YAZILARI[0]
   $('#bekleme-suresi').textContent = 'Bir arama 10-20 saniye sürebilir.'
   $('#bekleme').hidden = false
-  // Vurgu meme'ler arasında dolaşır, arada biri yeni bir meme'le değişir: "arasından seçiyor" görünümü.
   beklemeZamanlayicilari = [
-    setInterval(() => {
-      resimler.forEach((r) => r.classList.remove('secili'))
-      if (resimler.length) resimler[Math.floor(Math.random() * resimler.length)].classList.add('secili')
-    }, 450),
-    setInterval(() => {
-      if (!resimler.length || onizleme.length <= resimler.length) return
-      const yeni = onizleme[Math.floor(Math.random() * onizleme.length)]
-      resimler[Math.floor(Math.random() * resimler.length)].src = `/gorsel/${encodeURIComponent(yeni)}`
-    }, 1300),
     setInterval(() => {
       yazi = Math.min(yazi + 1, BEKLEME_YAZILARI.length - 1)
       $('#bekleme-yazisi').textContent = BEKLEME_YAZILARI[yazi]
@@ -107,6 +93,7 @@ function beklemeyiBitir() {
   beklemeZamanlayicilari.forEach(clearInterval)
   beklemeZamanlayicilari = []
   $('#bekleme').hidden = true
+  $('#bekleme-videosu').pause()
 }
 
 async function ara(ornektenMi) {
@@ -129,7 +116,8 @@ async function ara(ornektenMi) {
   $('#sonuclar').replaceChildren()
   beklemeyiBaslat()
   try {
-    const veri = await istek('/api/ara', { sorgu, kufursuz: $('#kufursuz').checked })
+    sonAramayaEkle(sorgu)
+    const veri = await istek('/api/ara', { sorgu, kufursuz: $('#kufursuz').checked, tur: secilenTur() })
     const bekleme = Math.round(performance.now() - araniyor.baslangic)
     araniyor = null
     beklemeyiBitir()
@@ -195,6 +183,50 @@ $('#daha-dugmesi').addEventListener('click', async () => {
   }
 })
 
+// ------------------------------------------------------------------ filtreler ve son aramalar
+
+function secilenTur() { return document.querySelector('input[name="tur"]:checked')?.value || 'hepsi' }
+
+try {
+  const kayitli = localStorage.getItem('memeTuru')
+  const secenek = document.querySelector(`input[name="tur"][value="${kayitli}"]`)
+  if (secenek) secenek.checked = true
+} catch {}
+document.querySelectorAll('input[name="tur"]').forEach((r) => r.addEventListener('change', () => {
+  try { localStorage.setItem('memeTuru', secilenTur()) } catch {}
+  kaydet('tur_filtresi', { tur: secilenTur() })
+}))
+
+// Son aramalar yalnızca bu tarayıcıda tutulur, sunucuya gitmez.
+const SON_ARAMA_SAYISI = 5
+function sonAramalar() {
+  try { const l = JSON.parse(localStorage.getItem('sonAramalar') || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string').slice(0, SON_ARAMA_SAYISI) : [] }
+  catch { return [] }
+}
+function sonAramayaEkle(sorgu) {
+  const liste = [sorgu, ...sonAramalar().filter((x) => x.toLocaleLowerCase('tr') !== sorgu.toLocaleLowerCase('tr'))].slice(0, SON_ARAMA_SAYISI)
+  try { localStorage.setItem('sonAramalar', JSON.stringify(liste)) } catch {}
+  sonAramalariYaz()
+}
+function sonAramalariYaz() {
+  const liste = sonAramalar()
+  $('#son-aramalar').hidden = !liste.length
+  $('#son-liste').replaceChildren(...liste.map((metin) => {
+    const dugme = oge('button', 'son-arama', metin.length > 48 ? `${metin.slice(0, 45)}…` : metin)
+    dugme.type = 'button'
+    dugme.title = metin
+    dugme.dataset.izle = 'son-arama'
+    dugme.addEventListener('click', () => { $('#sorgu').value = metin; kaydet('son_arama_secildi', {}); ara(false) })
+    return dugme
+  }))
+}
+$('#son-temizle').addEventListener('click', () => {
+  try { localStorage.removeItem('sonAramalar') } catch {}
+  sonAramalariYaz()
+  $('#sorgu').focus()
+})
+sonAramalariYaz()
+
 // Küfür filtresi tercihi tarayıcıda hatırlanır; varsayılan açık.
 try { $('#kufursuz').checked = localStorage.getItem('kufursuz') !== 'hayir' } catch {}
 $('#kufursuz').addEventListener('change', () => {
@@ -219,13 +251,6 @@ $('#oneri').addEventListener('click', () => {
   ara(false)
 })
 
-function oge(etiket, sinif, metin) {
-  const e = document.createElement(etiket)
-  if (sinif) e.className = sinif
-  if (metin !== undefined) e.textContent = metin
-  return e
-}
-
 function sonucKarti(sonuc, sira, sorguId) {
   const kart = oge('li', 'sonuc')
   kart.dataset.izle = `sonuc-${sira}`
@@ -244,7 +269,7 @@ function sonucKarti(sonuc, sira, sorguId) {
     gorselDugmesi.setAttribute('aria-label', `${sonuc.ad} videosunu büyüt`)
     gorselDugmesi.append(video, siraIsareti)
     gorselDugmesi.addEventListener('click', () => buyut(kapak, sonuc.ad, sonuc.meme_id, sira, video))
-    medya.append(gorselDugmesi, sesDugmesiYap(video, sonuc.meme_id, sira))
+    medya.append(gorselDugmesi, sesDugmesiYap(video, sonuc.meme_id, sira, sorguId))
   } else {
     const resim = document.createElement('img')
     resim.src = kapak
@@ -257,105 +282,24 @@ function sonucKarti(sonuc, sira, sorguId) {
 
   // Hiyerarşi: ad → tepki → gerekçe
   const govde = oge('div', 'sonuc-govde')
-  govde.append(oge('h3', '', sonuc.ad))
+  // Ad, meme'in kendi sayfasına (asıl kalite, kartın tamamı, benzerleri) yeni sekmede gider; sonuçlar kaybolmaz.
+  const baslik = oge('h3')
+  const sayfaBaglantisi = oge('a', 'meme-baglantisi', sonuc.ad)
+  sayfaBaglantisi.href = `/meme/${encodeURIComponent(sonuc.meme_id)}`
+  sayfaBaglantisi.target = '_blank'
+  sayfaBaglantisi.rel = 'noopener'
+  sayfaBaglantisi.dataset.izle = 'meme-sayfasi'
+  baslik.append(sayfaBaglantisi)
+  govde.append(baslik)
   if (sonuc.tepki) govde.append(oge('span', 'tepki', sonuc.tepki))
   govde.append(oge('p', 'neden', sonuc.neden))
 
-  kart.append(medya, govde, paylasDugmesi(sonuc, sira, sorguId))
+  const eylemler = oge('div', 'kart-eylemleri')
+  eylemler.append(paylasDugmesi(sonuc, sira, sorguId))
+  if (!sonuc.video && kopyalanabilir()) eylemler.append(kopyalaDugmesi(sonuc, sira, sorguId))
+  kart.append(medya, govde, eylemler)
   return kart
 }
-
-// ------------------------------------------------------------------ paylaşma
-
-// Telefonda paylaşım menüsü açılır (WhatsApp, Instagram, Telegram…); meme'in kendisi dosya olarak gider.
-// Dosya paylaşamayan tarayıcıda (çoğu masaüstü) meme indirilir, kullanıcı istediği yere kendisi yükler.
-function paylasDugmesi(sonuc, sira, sorguId) {
-  const dugme = oge('button', 'paylas')
-  dugme.type = 'button'
-  dugme.dataset.izle = 'paylas'
-  dugme.setAttribute('aria-label', `${sonuc.ad} meme'ini paylaş`)
-  const ns = 'http://www.w3.org/2000/svg'
-  const simge = document.createElementNS(ns, 'svg')
-  simge.setAttribute('viewBox', '0 0 24 24'); simge.setAttribute('aria-hidden', 'true')
-  const yol = document.createElementNS(ns, 'path')
-  yol.setAttribute('d', 'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6')
-  simge.append(yol)
-  const yazi = oge('span', '', 'Paylaş')
-  dugme.append(simge, yazi)
-  dugme.addEventListener('click', async () => {
-    if (dugme.disabled) return
-    dugme.disabled = true; yazi.textContent = 'Hazırlanıyor…'
-    let sonucu = 'hata'
-    try {
-      const adres = `/gorsel/${encodeURIComponent(sonuc.meme_id)}${sonuc.video ? '/video' : ''}`
-      const yanit = await fetch(adres, { credentials: 'same-origin' })
-      if (!yanit.ok) throw new Error(String(yanit.status))
-      const blob = await yanit.blob()
-      const uzanti = sonuc.video ? 'mp4' : ({ 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type] || 'jpg')
-      const dosya = new File([blob], `${sonuc.meme_id}.${uzanti}`, { type: blob.type || (sonuc.video ? 'video/mp4' : 'image/jpeg') })
-      if (navigator.canShare && navigator.canShare({ files: [dosya] })) {
-        try { await navigator.share({ files: [dosya], title: sonuc.ad }); sonucu = 'paylasildi' }
-        catch (hata) { sonucu = hata && hata.name === 'AbortError' ? 'vazgecildi' : 'hata' }
-      } else {
-        const baglanti = document.createElement('a')
-        baglanti.href = URL.createObjectURL(dosya); baglanti.download = dosya.name
-        document.body.append(baglanti); baglanti.click(); baglanti.remove()
-        setTimeout(() => URL.revokeObjectURL(baglanti.href), 10000)
-        sonucu = 'indirildi'
-      }
-    } catch { sonucu = 'hata' }
-    yazi.textContent = { paylasildi: 'Paylaşıldı', indirildi: 'İndirildi', vazgecildi: 'Paylaş', hata: 'Olmadı, tekrar dene' }[sonucu]
-    dugme.disabled = false
-    if (sonucu !== 'vazgecildi') setTimeout(() => { yazi.textContent = 'Paylaş' }, 2500)
-    kaydet('paylas', { sorgu_id: sorguId, meme_id: sonuc.meme_id, sira, sonuc: sonucu })
-  })
-  return dugme
-}
-
-// ------------------------------------------------------------------ video
-
-function videoOgesi(memeId, kapak, ad) {
-  const video = document.createElement('video')
-  video.src = `/gorsel/${encodeURIComponent(memeId)}/video`
-  video.poster = kapak
-  video.muted = true
-  video.defaultMuted = true
-  video.loop = true
-  video.autoplay = true
-  video.playsInline = true
-  video.preload = 'auto'
-  video.setAttribute('aria-label', ad)
-  video.play?.().catch(() => {})
-  return video
-}
-
-// Aynı anda yalnızca bir videonun sesi açık olur; sayfa arka plana geçince videolar durur.
-let sesliVideo = null
-function sesDugmesiYap(video, memeId, sira) {
-  const dugme = oge('button', 'ses-dugmesi')
-  dugme.type = 'button'
-  dugme.dataset.izle = 'video-ses'
-  const yaz = () => {
-    dugme.textContent = video.muted ? '🔇' : '🔊'
-    dugme.setAttribute('aria-label', video.muted ? 'Sesi aç' : 'Sesi kapat')
-    dugme.title = video.muted ? 'Sesi aç' : 'Sesi kapat'
-    dugme.setAttribute('aria-pressed', String(!video.muted))
-  }
-  dugme.addEventListener('click', () => {
-    if (video.muted && sesliVideo && sesliVideo !== video) { sesliVideo.muted = true; sesliVideo.dispatchEvent(new Event('volumechange')) }
-    video.muted = !video.muted
-    sesliVideo = video.muted ? null : video
-    video.play?.().catch(() => {})
-    kaydet('video_ses', { sorgu_id: sonSorguId, meme_id: memeId, sira, acik: !video.muted })
-  })
-  video.addEventListener('volumechange', yaz)
-  yaz()
-  return dugme
-}
-
-document.addEventListener('visibilitychange', () => {
-  document.querySelectorAll('video').forEach((v) => { if (document.hidden) v.pause(); else if (!v.closest('[hidden]')) v.play?.().catch(() => {}) })
-})
 
 function ayrintiyiYaz(ayrinti) {
   if (!ayrinti) return

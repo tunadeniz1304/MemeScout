@@ -9,7 +9,7 @@ This folder holds the MemeScout search pipeline described in [docs/architecture.
 | `arama/ara2.py` | Stage 2: the full pipeline, interactive or batch (`--toplu`) |
 | `arama/yuk_testi.py` | Load test against a running demo |
 | `demo/` | FastAPI server (`sunucu.py`) and the single-page site (`sayfa/`), with rate limits, logs, votes, uploads and a profanity guard |
-| `demo/vercel/` | Vercel config that serves the pages and forwards `/api` and `/gorsel` (images, covers and `/gorsel/<id>/video`) to the server's tunnel |
+| `demo/vercel/` | Vercel config that serves the pages and forwards `/api`, `/gorsel` (images, covers, `/gorsel/<id>/video`, `/asil`, `/onizleme`) and `/meme/<id>` (a meme's own page) to the server's tunnel |
 | `anahtar_testi.py`, `xai_testi.py` | Check the API keys without printing them |
 
 ## Data

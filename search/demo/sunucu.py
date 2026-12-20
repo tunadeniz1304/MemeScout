@@ -38,6 +38,7 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # bge-m3 diskte; açılışta Hugging Face'e bağlanılmaz
 
 import anyio.to_thread  # noqa: E402
+import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
@@ -319,6 +320,7 @@ def ben(istek: Request):
 class AramaIstegi(BaseModel):
     sorgu: str
     kufursuz: bool = True  # açıkken kaba_argo etiketli meme'ler hiç aday olmaz
+    tur: Literal["hepsi", "resim", "video"] = "hepsi"
 
 
 class DahaIstegi(BaseModel):
@@ -332,10 +334,14 @@ daha_havuzu: OrderedDict[int, tuple[str, list[int]]] = OrderedDict()
 daha_kilidi = threading.Lock()
 
 
-def kufurlu_indeksler() -> frozenset[int]:
-    if "kufurlu" not in durum:
-        durum["kufurlu"] = frozenset(i for i, k in enumerate(durum["dizin"].kartlar) if "kaba_argo" in k.uyari)
-    return durum["kufurlu"]
+def haric_kumesi(kufursuz: bool, tur: str) -> frozenset[int]:
+    """Aramada hiç aday olmayacak kartlar: küfürsüz aramada kaba_argo etiketliler, tür seçiliyse öteki tür."""
+    anahtar = ("haric", kufursuz, tur)
+    if anahtar not in durum:
+        durum[anahtar] = frozenset(
+            i for i, k in enumerate(durum["dizin"].kartlar)
+            if (kufursuz and "kaba_argo" in k.uyari) or (tur == "video" and not k.video) or (tur == "resim" and k.video))
+    return durum[anahtar]
 
 
 def ek_sonuc(kart) -> dict:
@@ -426,7 +432,7 @@ def ara(veri: AramaIstegi, istek: Request):
             secenek = {"aday_sayisi": AYAR_HAVUZU, "gercek_puan": puanli}
             ayar = {"ayar": f"havuz{AYAR_HAVUZU}" + ("+puan" if puanli else "")}
         try:
-            haric = kufurlu_indeksler() if veri.kufursuz else frozenset()
+            haric = haric_kumesi(veri.kufursuz, veri.tur)
             c = durum["pipeline"].calistir(sorgu, k=5, haric=haric, **secenek)
         except Exception as beklenmeyen:  # kullanıcıya düzgün bir mesaj gider, sorgu sınırdan düşer
             depo.sorgu_bitir(sorgu_id, "hata", time.perf_counter() - bas, None,
@@ -448,7 +454,7 @@ def ara(veri: AramaIstegi, istek: Request):
                              {**tam_kayit(c, denetim), **isaret, **ayar})
             return hata_yaniti(502, "Arama şu an yapılamadı; biraz sonra yeniden dene.")
         depo.sorgu_bitir(sorgu_id, "tamam", c.sureler.get("toplam", 0), sonuclar,
-                         {**tam_kayit(c, denetim), **zamanlama, **isaret, **ayar, "kufursuz": veri.kufursuz})
+                         {**tam_kayit(c, denetim), **zamanlama, **isaret, **ayar, "kufursuz": veri.kufursuz, "tur": veri.tur})
         # Ağır bir durumda (uyarı varsa) şaka meme'i önerilmediği için "daha fazla" da yoktur.
         gosterilen = {s.indeks for s in c.secimler}
         kalan_adaylar = [] if c.uyari else list(dict.fromkeys(
@@ -479,6 +485,96 @@ def daha(veri: DahaIstegi, istek: Request):
         daha_havuzu[veri.sorgu_id] = (kimlik, kalan)
     kartlar = durum["dizin"].kartlar
     return {"sonuclar": [ek_sonuc(kartlar[i]) for i in sayfa], "daha_var": bool(kalan)}
+
+
+BENZER_SAYISI = 8
+
+
+@app.get("/api/benzer/{meme_id}")
+def benzer(meme_id: str, istek: Request, kufursuz: int = 1, tur: Literal["hepsi", "resim", "video"] = "hepsi"):
+    """Bir meme'e en çok benzeyenler: kartın kendi durum cümlelerinin ortalama vektörü, öteki kartların durumlarıyla
+    karşılaştırılır. Arama ve LLM yok; anında döner."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    dizin = durum["dizin"]
+    hedef = next((i for i, k in enumerate(dizin.kartlar) if k.id == meme_id), None)
+    if hedef is None:
+        return hata_yaniti(404, "Böyle bir meme yok.")
+    q = dizin.durum_vek[dizin.durum_sahibi == hedef].mean(axis=0)
+    q = q / (np.linalg.norm(q) or 1.0)
+    puan, _ = dizin.durum_puani(q)
+    haric = haric_kumesi(bool(kufursuz), tur) | {hedef}
+    sira = [int(i) for i in np.argsort(-puan, kind="stable") if int(i) not in haric][:BENZER_SAYISI]
+    return {"sonuclar": [ek_sonuc(dizin.kartlar[i]) for i in sira]}
+
+
+@app.get("/gorsel/{meme_id}/asil")
+def asil_dosya(meme_id: str, istek: Request):
+    """Meme'in asıl dosyası (videoda tam kalite); meme sayfası ve indirme için."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    kart = durum["kartlar"].get(meme_id)
+    if kart is None:
+        return hata_yaniti(404, "Böyle bir meme yok.")
+    return FileResponse(kart.gorsel, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/gorsel/{meme_id}/onizleme")
+def paylasim_onizlemesi(meme_id: str):
+    """Bağlantı önizlemesi (WhatsApp, Telegram…) için kapak; bu botların çerezi olmadığı için kimlik istenmez."""
+    kart = durum["kartlar"].get(meme_id)
+    if kart is None:
+        return hata_yaniti(404, "Böyle bir meme yok.")
+    return FileResponse(kart.resim, headers={"Cache-Control": "public, max-age=86400"})
+
+
+ETIKET_ADLARI = {
+    "bikkinlik": "bıkkınlık", "caresizlik": "çaresizlik", "hayal_kirikligi": "hayal kırıklığı", "ofke": "öfke",
+    "panik": "panik", "saskinlik": "şaşkınlık", "sevimlilik": "sevimlilik", "sevinc_zafer": "sevinç", "suphe": "şüphe",
+    "umursamazlik": "umursamazlık", "ustunluk_kibir": "kibir", "utanc": "utanç",
+    "alay_etme": "alay", "gecistirme": "geçiştirme", "kabullenme": "kabullenme", "kendiyle_dalga_gecme": "kendiyle dalga",
+    "onaylama": "onaylama", "ovme": "övme", "reddetme": "reddetme", "sikayet_isyan": "isyan", "tepki_gosterme": "tepki",
+    "uyarma": "uyarma", "abarti": "abartı", "absurt": "absürt", "bariz_olani_soyleme": "bariz olanı söyleme",
+    "beklenti_gerceklik_zitligi": "beklenti ve gerçek", "ironi": "ironi", "karsilastirma": "karşılaştırma",
+    "kendini_kucumseme": "kendini küçümseme", "kulturel_gonderme": "kültürel gönderme",
+    "kaba_argo": "kaba dil", "hassas": "hassas konu", "politik": "politik",
+}
+
+
+def _etiket(ad: str) -> str:
+    return ETIKET_ADLARI.get(ad, ad.replace("_", " "))
+
+
+@app.get("/meme/{meme_id}", response_class=HTMLResponse)
+def meme_sayfasi(meme_id: str, istek: Request):
+    """Meme'in kendi sayfası: asıl kalite, kartın tamamı, paylaşma ve benzerleri. Bağlantı önizlemesi için
+    og etiketleri sunucuda yazılır; medya ve benzerler sayfa açılınca meme.js ile yüklenir."""
+    kart = durum["kartlar"].get(meme_id)
+    if kart is None:
+        return HTMLResponse("<!doctype html><meta charset=utf-8><title>Bulunamadı</title><p>Böyle bir meme yok. "
+                            "<a href='/'>Aramaya dön</a></p>", status_code=404)
+    h = html.escape
+    host = istek.headers.get("x-forwarded-host") or istek.headers.get("host") or ""
+    sema = "http" if host.startswith(("127.0.0.1", "localhost")) else "https"
+    kok = f"{sema}://{host}"
+    kimlik = quote(kart.id, safe="")
+    def liste(ogeler):
+        return "".join(f"<li>{h(o)}</li>" for o in ogeler)
+    etiketler = "".join(f"<span class='etiket'>{h(_etiket(e))}</span>" for e in kart.duygu + kart.niyet + kart.mekanizma)
+    uyari = "".join(f"<span class='etiket uyari'>{h(_etiket(e))}</span>" for e in kart.uyari)
+    sablon = (SAYFA / "meme.html").read_text(encoding="utf-8")
+    alanlar = {
+        "AD": h(kart.ad), "KIMLIK": h(kart.id), "KIMLIK_URL": kimlik, "VIDEO": "1" if kart.video else "0",
+        "OG_RESIM": h(f"{kok}/gorsel/{kimlik}/onizleme"), "OG_URL": h(f"{kok}/meme/{kimlik}"),
+        "OG_ACIKLAMA": h(kart.durum), "DURUM": h(kart.durum),
+        "KAYNAK": f"<p class='kaynak'>{h(kart.kaynak)}</p>" if kart.kaynak else "",
+        "REPLIK": f"<section><h2>Replik</h2><blockquote>{h(kart.replik)}</blockquote></section>" if kart.replik else "",
+        "ORNEKLER": liste(kart.ornek_durumlar), "UYGUNSUZ": liste(kart.uygun_olmayan_durumlar),
+        "KULTUR": h(kart.kulturel_bilgi), "ETIKETLER": etiketler + uyari,
+    }
+    for ad, deger in alanlar.items():
+        sablon = sablon.replace("{{" + ad + "}}", deger)
+    return HTMLResponse(sablon, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/gorsel/{meme_id}")
