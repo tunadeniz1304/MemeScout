@@ -1,5 +1,5 @@
 // MemeScout meme sayfası: kartın metni sunucuda yazılır; bu betik kimliği alır, medyayı (asıl kalite), paylaş /
-// kopyala / indir düğmelerini ve benzer meme'leri yükler. Bütün metinler textContent ile yazılır.
+// kopyala / indir düğmelerini yükler. Bütün metinler textContent ile yazılır.
 'use strict'
 
 sayfa.ekran = () => 'meme'
@@ -16,7 +16,6 @@ async function basla() {
   }
   medyayiYaz()
   eylemleriYaz()
-  benzerleriYaz()
   kaydet('meme_sayfasi_acildi', { meme_id: MEME_ID })
 }
 
@@ -50,30 +49,6 @@ function eylemleriYaz() {
   indir.append(simge('M12 3v12M7 10l5 5 5-5M5 21h14'), oge('span', '', 'İndir'))
   indir.addEventListener('click', () => kaydet('indir', { meme_id: MEME_ID }))
   eylemler.append(indir)
-}
-
-async function benzerleriYaz() {
-  let kufursuz = 1
-  try { kufursuz = localStorage.getItem('kufursuz') === 'hayir' ? 0 : 1 } catch {}
-  try {
-    const veri = await istek(`/api/benzer/${encodeURIComponent(MEME_ID)}?kufursuz=${kufursuz}`)
-    $('#benzer-izgara').replaceChildren(...veri.sonuclar.map((s) => {
-      const li = oge('li')
-      const a = oge('a', 'benzer')
-      a.href = `/meme/${encodeURIComponent(s.meme_id)}`
-      a.dataset.izle = 'benzer-meme'
-      const resim = document.createElement('img')
-      resim.src = `/gorsel/${encodeURIComponent(s.meme_id)}`
-      resim.alt = ''
-      resim.loading = 'lazy'
-      a.append(resim, oge('span', '', s.ad))
-      if (s.video) a.append(oge('span', 'video-isareti', '▶ video'))
-      li.append(a)
-      return li
-    }))
-  } catch {
-    $('#benzer-izgara').replaceChildren(oge('li', 'soluk', 'Benzer meme\'ler şu an yüklenemedi.'))
-  }
 }
 
 basla()

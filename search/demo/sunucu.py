@@ -38,7 +38,6 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # bge-m3 diskte; açılışta Hugging Face'e bağlanılmaz
 
 import anyio.to_thread  # noqa: E402
-import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
@@ -487,27 +486,6 @@ def daha(veri: DahaIstegi, istek: Request):
     return {"sonuclar": [ek_sonuc(kartlar[i]) for i in sayfa], "daha_var": bool(kalan)}
 
 
-BENZER_SAYISI = 8
-
-
-@app.get("/api/benzer/{meme_id}")
-def benzer(meme_id: str, istek: Request, kufursuz: int = 1, tur: Literal["hepsi", "resim", "video"] = "hepsi"):
-    """Bir meme'e en çok benzeyenler: kartın kendi durum cümlelerinin ortalama vektörü, öteki kartların durumlarıyla
-    karşılaştırılır. Arama ve LLM yok; anında döner."""
-    if not ziyaretci(istek):
-        return hata_yaniti(401, YENILE)
-    dizin = durum["dizin"]
-    hedef = next((i for i, k in enumerate(dizin.kartlar) if k.id == meme_id), None)
-    if hedef is None:
-        return hata_yaniti(404, "Böyle bir meme yok.")
-    q = dizin.durum_vek[dizin.durum_sahibi == hedef].mean(axis=0)
-    q = q / (np.linalg.norm(q) or 1.0)
-    puan, _ = dizin.durum_puani(q)
-    haric = haric_kumesi(bool(kufursuz), tur) | {hedef}
-    sira = [int(i) for i in np.argsort(-puan, kind="stable") if int(i) not in haric][:BENZER_SAYISI]
-    return {"sonuclar": [ek_sonuc(dizin.kartlar[i]) for i in sira]}
-
-
 @app.get("/gorsel/{meme_id}/asil")
 def asil_dosya(meme_id: str, istek: Request):
     """Meme'in asıl dosyası (videoda tam kalite); meme sayfası ve indirme için."""
@@ -547,8 +525,8 @@ def _etiket(ad: str) -> str:
 
 @app.get("/meme/{meme_id}", response_class=HTMLResponse)
 def meme_sayfasi(meme_id: str, istek: Request):
-    """Meme'in kendi sayfası: asıl kalite, kartın tamamı, paylaşma ve benzerleri. Bağlantı önizlemesi için
-    og etiketleri sunucuda yazılır; medya ve benzerler sayfa açılınca meme.js ile yüklenir."""
+    """Meme'in kendi sayfası: asıl kalite, durum, replik, etiketler ve paylaşma. Bağlantı önizlemesi için
+    og etiketleri sunucuda yazılır; medya sayfa açılınca meme.js ile yüklenir."""
     kart = durum["kartlar"].get(meme_id)
     if kart is None:
         return HTMLResponse("<!doctype html><meta charset=utf-8><title>Bulunamadı</title><p>Böyle bir meme yok. "
@@ -558,8 +536,6 @@ def meme_sayfasi(meme_id: str, istek: Request):
     sema = "http" if host.startswith(("127.0.0.1", "localhost")) else "https"
     kok = f"{sema}://{host}"
     kimlik = quote(kart.id, safe="")
-    def liste(ogeler):
-        return "".join(f"<li>{h(o)}</li>" for o in ogeler)
     etiketler = "".join(f"<span class='etiket'>{h(_etiket(e))}</span>" for e in kart.duygu + kart.niyet + kart.mekanizma)
     uyari = "".join(f"<span class='etiket uyari'>{h(_etiket(e))}</span>" for e in kart.uyari)
     sablon = (SAYFA / "meme.html").read_text(encoding="utf-8")
@@ -569,8 +545,7 @@ def meme_sayfasi(meme_id: str, istek: Request):
         "OG_ACIKLAMA": h(kart.durum), "DURUM": h(kart.durum),
         "KAYNAK": f"<p class='kaynak'>{h(kart.kaynak)}</p>" if kart.kaynak else "",
         "REPLIK": f"<section><h2>Replik</h2><blockquote>{h(kart.replik)}</blockquote></section>" if kart.replik else "",
-        "ORNEKLER": liste(kart.ornek_durumlar), "UYGUNSUZ": liste(kart.uygun_olmayan_durumlar),
-        "KULTUR": h(kart.kulturel_bilgi), "ETIKETLER": etiketler + uyari,
+        "ETIKETLER": etiketler + uyari,
     }
     for ad, deger in alanlar.items():
         sablon = sablon.replace("{{" + ad + "}}", deger)
