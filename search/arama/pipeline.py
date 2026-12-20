@@ -95,6 +95,7 @@ class Calisma:
     hatalar: list[str] = field(default_factory=list)
     izle: int | None = None  # inceleme için: bu kartın her adımdaki yeri `izlenen` alanına yazılır
     izlenen: dict = field(default_factory=dict)
+    haric: frozenset[int] = frozenset()  # hiç aday olmayacak kartlar (ör. küfürsüz aramada kaba_argo etiketliler)
 
     @property
     def anlam(self) -> str:
@@ -129,10 +130,10 @@ class Pipeline:
         self.tarif_siralayici, self.iyilestir = tarif_siralayici, iyilestir
 
     def calistir(self, sorgu: str, ton: dict[str, int] | None = None, k: int = 5, izle: int | None = None,
-                 aday_sayisi: int = ADAY_SAYISI, gercek_puan: bool = False) -> Calisma:
+                 aday_sayisi: int = ADAY_SAYISI, gercek_puan: bool = False, haric: frozenset[int] = frozenset()) -> Calisma:
         """`aday_sayisi` ve `gercek_puan` demodaki oylara göre geçici ayar içindir (DEMO_AYAR); varsayılanlarla
         davranış değişmez."""
-        c = Calisma(sorgu=sorgu, ton=ton, izle=izle)
+        c = Calisma(sorgu=sorgu, ton=ton, izle=izle, haric=frozenset(haric))
         OTURUM.set(uuid.uuid4().hex)  # bu aramanın bütün LLM çağrıları tek oturum
         bas = time.perf_counter()
         if self.iyilestir:
@@ -222,6 +223,8 @@ class Pipeline:
                     notlar[i].append(f"ton: {'daha' if yon > 0 else 'daha az'} {ad}")
 
         puan = rrf * carpan
+        if c.haric:
+            puan[list(c.haric)] = -np.inf
         if c.izle is not None:
             i = c.izle
             c.izlenen["durum"] = {
@@ -235,7 +238,7 @@ class Pipeline:
         secilen = [int(i) for i in np.argsort(-puan, kind="stable")[:aday_sayisi]]
         # Her tepkinin en iyi memleri ortak sıralamada geride kalsa da reranker'a gider; reranker farklı tepkileri görebilsin.
         for ad in agirlik:
-            for i in np.argsort(-puanlar[ad], kind="stable")[:TEPKI_GARANTISI]:
+            for i in [j for j in np.argsort(-puanlar[ad], kind="stable") if int(j) not in c.haric][:TEPKI_GARANTISI]:
                 if int(i) not in secilen:
                     secilen.append(int(i))
                     notlar[i].append(f"{ad} listesinin ilk {TEPKI_GARANTISI} meminden olduğu için eklendi")
@@ -299,7 +302,7 @@ class Pipeline:
             c.izlenen["tarif"] = {"siralar": {ad: int(s[i]) for ad, s in siralar.items()},
                                   "benzerlik": {ad: round(float(p[i]), 3) for ad, p in puanlar.items()},
                                   "son_sira": int((rrf > rrf[i]).sum()) + 1}
-        on = [int(i) for i in np.argsort(-rrf, kind="stable")[:TARIF_ON_ADAY]]
+        on = [int(i) for i in np.argsort(-rrf, kind="stable") if int(i) not in c.haric][:TARIF_ON_ADAY]
         sirali, qwen_puani = on, {}
         if self.tarif_siralayici:
             # Görsel eşleştirmede qwen reranker RRF'den iyi sıralıyor; ilk 20'yi görsel tarifine göre yeniden dizer.

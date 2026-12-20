@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from collections import OrderedDict
 from concurrent.futures import Future
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -306,6 +307,7 @@ def ben(istek: Request):
         "kalan": depo.kalan(kimlik, ip_ozeti),
         "katki": katki_durumu(kimlik, ip_ozeti),
         "ornekler": ORNEKLER,
+        "meme_sayisi": len(durum["kartlar"]),
         "onizleme": random.sample(list(durum["kartlar"]), min(18, len(durum["kartlar"]))),
     })
     if yeni:
@@ -316,6 +318,28 @@ def ben(istek: Request):
 
 class AramaIstegi(BaseModel):
     sorgu: str
+    kufursuz: bool = True  # açıkken kaba_argo etiketli meme'ler hiç aday olmaz
+
+
+class DahaIstegi(BaseModel):
+    sorgu_id: int
+
+
+# "Daha fazla göster" için her aramanın gösterilmemiş adayları (LLM'siz, arama sırasıyla) bellekte tutulur.
+DAHA_SAYFASI = 5
+DAHA_EN_FAZLA = 15
+daha_havuzu: OrderedDict[int, tuple[str, list[int]]] = OrderedDict()
+daha_kilidi = threading.Lock()
+
+
+def kufurlu_indeksler() -> frozenset[int]:
+    if "kufurlu" not in durum:
+        durum["kufurlu"] = frozenset(i for i, k in enumerate(durum["dizin"].kartlar) if "kaba_argo" in k.uyari)
+    return durum["kufurlu"]
+
+
+def ek_sonuc(kart) -> dict:
+    return {"meme_id": kart.id, "ad": kart.ad, "video": kart.video, "neden": kart.durum, "tepki": None}
 
 
 # Modelin yazdığı "mem", "memi", "memler"… ekranda "meme", "meme'i", "meme'ler" olarak görünür.
@@ -402,7 +426,8 @@ def ara(veri: AramaIstegi, istek: Request):
             secenek = {"aday_sayisi": AYAR_HAVUZU, "gercek_puan": puanli}
             ayar = {"ayar": f"havuz{AYAR_HAVUZU}" + ("+puan" if puanli else "")}
         try:
-            c = durum["pipeline"].calistir(sorgu, k=5, **secenek)
+            haric = kufurlu_indeksler() if veri.kufursuz else frozenset()
+            c = durum["pipeline"].calistir(sorgu, k=5, haric=haric, **secenek)
         except Exception as beklenmeyen:  # kullanıcıya düzgün bir mesaj gider, sorgu sınırdan düşer
             depo.sorgu_bitir(sorgu_id, "hata", time.perf_counter() - bas, None,
                              {"hata": type(beklenmeyen).__name__, "mesaj": str(beklenmeyen)[:300], "nezaket": denetim,
@@ -423,13 +448,37 @@ def ara(veri: AramaIstegi, istek: Request):
                              {**tam_kayit(c, denetim), **isaret, **ayar})
             return hata_yaniti(502, "Arama şu an yapılamadı; biraz sonra yeniden dene.")
         depo.sorgu_bitir(sorgu_id, "tamam", c.sureler.get("toplam", 0), sonuclar,
-                         {**tam_kayit(c, denetim), **zamanlama, **isaret, **ayar})
+                         {**tam_kayit(c, denetim), **zamanlama, **isaret, **ayar, "kufursuz": veri.kufursuz})
+        # Ağır bir durumda (uyarı varsa) şaka meme'i önerilmediği için "daha fazla" da yoktur.
+        gosterilen = {s.indeks for s in c.secimler}
+        kalan_adaylar = [] if c.uyari else list(dict.fromkeys(
+            i for i in c.rerank_havuzu + [a.indeks for a in c.tarif_adaylari] if i not in gosterilen and i not in haric))
+        with daha_kilidi:
+            daha_havuzu[sorgu_id] = (kimlik, kalan_adaylar[:DAHA_EN_FAZLA])
+            while len(daha_havuzu) > 2000:
+                daha_havuzu.popitem(last=False)
         return {"sorgu_id": sorgu_id, "sonuclar": sonuclar, "uyari": nezaket.guvenli_cikti(meme_yaz(c.uyari)),
-                "ayrinti": gorunen_ayrinti(c), "kalan": depo.kalan(kimlik, ip_ozeti)}
+                "ayrinti": gorunen_ayrinti(c), "kalan": depo.kalan(kimlik, ip_ozeti), "daha_var": bool(kalan_adaylar)}
     finally:
         arama_yeri.release()
         with aktif_kilit:
             aktif.discard(kimlik)
+
+
+@app.post("/api/daha")
+def daha(veri: DahaIstegi, istek: Request):
+    """Aynı aramanın sıradaki adayları; LLM çağrısı yok, anında döner. Yalnızca aramayı yapan tarayıcı alabilir."""
+    kimlik = ziyaretci(istek)
+    if not kimlik:
+        return hata_yaniti(401, YENILE)
+    with daha_kilidi:
+        kayit = daha_havuzu.get(veri.sorgu_id)
+        if not kayit or kayit[0] != kimlik:
+            return hata_yaniti(404, "Bu aramanın devamı yok; yeniden ara.")
+        sayfa, kalan = kayit[1][:DAHA_SAYFASI], kayit[1][DAHA_SAYFASI:]
+        daha_havuzu[veri.sorgu_id] = (kimlik, kalan)
+    kartlar = durum["dizin"].kartlar
+    return {"sonuclar": [ek_sonuc(kartlar[i]) for i in sayfa], "daha_var": bool(kalan)}
 
 
 @app.get("/gorsel/{meme_id}")

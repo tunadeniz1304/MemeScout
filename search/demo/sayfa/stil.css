@@ -123,6 +123,15 @@ body.acilis .arama-kutusu, body.acilis .ornek-alani { width: 100%; max-width: 64
 .dugme:disabled { opacity: .6; cursor: wait; }
 
 .ornek-alani { margin-top: 18px; }
+.filtre-alani { margin-top: 10px; text-align: center; }
+.filtre { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--govde); cursor: pointer; user-select: none; }
+.filtre input { width: 18px; height: 18px; accent-color: var(--vurgu); cursor: pointer; }
+.daha-dugmesi {
+  display: block; margin: 16px auto 0; min-height: 44px; padding: 0 22px; border-radius: 12px; border: 1px solid var(--kenar);
+  background: var(--kart); color: var(--vurgu-koyu); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: var(--golge);
+}
+.daha-dugmesi:hover { border-color: var(--vurgu-koyu); background: var(--vurgu-acik); }
+.daha-dugmesi:disabled { cursor: progress; opacity: .75; }
 .ornek-basligi { margin: 0 0 8px; font-size: 14px; color: var(--soluk); }
 .ornekler { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .ornek {
@@ -177,14 +186,24 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
 .sonuc-basligi:focus { outline: none; }
 .sonuclar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .sonuc {
-  display: grid; grid-template-columns: 240px minmax(0, 1fr);
+  display: grid; grid-template-columns: 240px minmax(0, 1fr) auto;
   background: var(--kart); border: 1px solid var(--cizgi); border-radius: 16px; overflow: hidden; box-shadow: var(--golge);
 }
 .gorsel-dugmesi { position: relative; display: block; border: 1px solid transparent; padding: 0; background: #f1f2f6; cursor: zoom-in; aspect-ratio: 4 / 3; }
 .gorsel-dugmesi img, .gorsel-dugmesi video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.medya { display: grid; gap: 6px; align-content: start; }
-.ses-dugmesi { justify-self: start; font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid #d5d8e0; background: #fff; color: inherit; cursor: pointer; }
-.ses-dugmesi[aria-pressed="true"] { border-color: var(--vurgu-koyu); color: var(--vurgu-koyu); }
+.medya { position: relative; }
+.ses-dugmesi {
+  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center;
+  font-size: 17px; line-height: 1; border-radius: 50%; border: 1px solid transparent; background: rgba(255, 255, 255, .92); cursor: pointer; box-shadow: var(--golge);
+}
+.ses-dugmesi[aria-pressed="true"] { border-color: var(--vurgu-koyu); }
+.paylas {
+  align-self: center; margin: 0 18px 0 0; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; min-width: 72px; padding: 10px 12px;
+  border: 1px solid var(--kenar); border-radius: 12px; background: var(--kart); color: var(--vurgu-koyu); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.paylas:hover { border-color: var(--vurgu-koyu); background: var(--vurgu-acik); }
+.paylas:disabled { cursor: progress; opacity: .75; }
+.paylas svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sira {
   position: absolute; top: 10px; left: 10px; width: 28px; height: 28px; border-radius: 50%;
   display: grid; place-items: center; background: var(--kart); color: var(--vurgu-koyu); font-size: 14px; font-weight: 800; box-shadow: var(--golge);
@@ -193,14 +212,6 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
 .sonuc h3 { margin: 0; font-size: 17px; line-height: 1.3; }
 .tepki { align-self: flex-start; font-size: 12.5px; font-weight: 700; color: var(--vurgu-koyu); background: var(--vurgu-acik); padding: 2px 10px; border-radius: 99px; }
 .neden { margin: 0; font-size: 15px; line-height: 1.55; color: var(--govde); }
-.oylar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; }
-.oy {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
-  border: 1px solid var(--kenar); border-radius: 10px; background: var(--kart); color: var(--govde); font-size: 14px; font-weight: 600; cursor: pointer;
-}
-.oy:hover { border-color: var(--vurgu-koyu); }
-.oy[aria-pressed="true"] { background: var(--vurgu-acik); border-color: var(--vurgu-koyu); color: var(--vurgu-koyu); }
-.oy-durumu { font-size: 13px; color: var(--soluk); }
 
 .ayrinti { margin-top: 22px; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; padding: 10px 14px; }
 .ayrinti summary { cursor: pointer; font-weight: 700; color: var(--vurgu-koyu); }
@@ -303,6 +314,7 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
   .arama-kutusu { flex-direction: column; }
   .dugme.ana { min-height: 50px; }
   .sonuc { grid-template-columns: 1fr; }
+  .paylas { flex-direction: row; justify-content: center; margin: 0 18px 16px; }
   .gorsel-dugmesi { max-height: 300px; aspect-ratio: auto; height: 260px; }
 }
 

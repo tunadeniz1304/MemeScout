@@ -4,7 +4,7 @@
 
 const BEKLEME_YAZILARI = [
   'Ne demek istediğini anlamaya çalışıyorum…',
-  '269 meme arasında benzer durumlara bakıyorum…',
+  'Havuzdaki meme\'ler arasında benzer durumlara bakıyorum…',
   'Adayları karşılaştırıyorum…',
   'En uygun 5 meme’i seçiyorum…',
 ]
@@ -38,17 +38,10 @@ function aramayiAc(ben) {
   onizleme = ben.onizleme || []
   ikonuBaslat(onizleme)
   kalaniYaz(ben.kalan)
-  const kutu = $('#ornekler')
-  kutu.replaceChildren(...(ben.ornekler || []).map((metin, i) => {
-    const dugme = document.createElement('button')
-    dugme.type = 'button'
-    dugme.className = 'ornek'
-    dugme.id = `ornek-${i + 1}`
-    dugme.dataset.izle = 'ornek'
-    dugme.textContent = metin
-    dugme.addEventListener('click', () => { $('#sorgu').value = metin; kaydet('ornek_secildi', { metin }); ara(true) })
-    return dugme
-  }))
+  if (ben.meme_sayisi) {
+    $('#meme-sayisi').textContent = ben.meme_sayisi
+    BEKLEME_YAZILARI[1] = `${ben.meme_sayisi} meme arasında benzer durumlara bakıyorum…`
+  }
   $('#sorgu').focus()
 }
 
@@ -130,12 +123,13 @@ async function ara(ornektenMi) {
   $('#uyari').hidden = true
   $('#nezaket').hidden = true
   $('#katki-cagrisi').hidden = true
+  $('#daha-dugmesi').hidden = true
   $('#ayrinti').hidden = true
   $('#ayrinti').open = false
   $('#sonuclar').replaceChildren()
   beklemeyiBaslat()
   try {
-    const veri = await istek('/api/ara', { sorgu })
+    const veri = await istek('/api/ara', { sorgu, kufursuz: $('#kufursuz').checked })
     const bekleme = Math.round(performance.now() - araniyor.baslangic)
     araniyor = null
     beklemeyiBitir()
@@ -168,10 +162,45 @@ function sonuclariYaz(veri, sorgu) {
     : `“${kisa}” için uygun meme bulunamadı`
   baslik.hidden = false
   $('#sonuclar').replaceChildren(...veri.sonuclar.map((sonuc, i) => sonucKarti(sonuc, i + 1, veri.sorgu_id)))
+  sonucSayisi = veri.sonuclar.length
+  sonBaslik = kisa
+  $('#daha-dugmesi').hidden = !veri.daha_var
   $('#katki-cagrisi').hidden = false // aradığı meme yoksa yükleyebilsin
   ayrintiyiYaz(veri.ayrinti)
   baslik.focus() // ekran okuyucu ve klavye sonuçlardan başlar
 }
+
+// "Daha fazla göster": aynı aramanın sıradaki adayları; LLM'siz olduğu için anında gelir.
+let sonucSayisi = 0
+let sonBaslik = ''
+$('#daha-dugmesi').addEventListener('click', async () => {
+  const dugme = $('#daha-dugmesi')
+  if (dugme.disabled || !sonSorguId) return
+  dugme.disabled = true
+  dugme.textContent = 'Yükleniyor…'
+  try {
+    const veri = await istek('/api/daha', { sorgu_id: sonSorguId })
+    const ilk = sonucSayisi
+    $('#sonuclar').append(...veri.sonuclar.map((sonuc, i) => sonucKarti(sonuc, ilk + i + 1, sonSorguId)))
+    sonucSayisi += veri.sonuclar.length
+    $('#sonuc-basligi').textContent = `“${sonBaslik}” için ${sonucSayisi} meme`
+    kaydet('daha_fazla', { sorgu_id: sonSorguId, gelen: veri.sonuclar.length })
+    dugme.hidden = !veri.daha_var
+    $('#sonuclar').children[ilk]?.querySelector('.gorsel-dugmesi')?.focus({ preventScroll: true })
+  } catch (hata) {
+    $('#arama-hatasi').textContent = hata.message
+  } finally {
+    dugme.disabled = false
+    dugme.textContent = 'Daha fazla göster'
+  }
+})
+
+// Küfür filtresi tercihi tarayıcıda hatırlanır; varsayılan açık.
+try { $('#kufursuz').checked = localStorage.getItem('kufursuz') !== 'hayir' } catch {}
+$('#kufursuz').addEventListener('change', () => {
+  try { localStorage.setItem('kufursuz', $('#kufursuz').checked ? 'evet' : 'hayir') } catch {}
+  kaydet('kufur_filtresi', { acik: $('#kufursuz').checked ? 1 : 0 })
+})
 
 // Küfürlü arama yapılmaz: nazik bir rica ve varsa küfürsüz hâli gösterilir, ona dokununca o aranır.
 // Tuna'ya hakarette yalnızca admin cevabı çıkar.
@@ -208,14 +237,14 @@ function sonucKarti(sonuc, sira, sorguId) {
   const kapak = `/gorsel/${encodeURIComponent(sonuc.meme_id)}`
   const siraIsareti = oge('span', 'sira', String(sira))
   siraIsareti.setAttribute('aria-hidden', 'true')
-  let sesDugmesi = null
+  const medya = oge('div', 'medya')
   if (sonuc.video) {
-    // Video meme: kapak hemen görünür, video sessiz ve döngüde kendiliğinden oynar; ses düğmeyle açılır.
+    // Video meme: kapak hemen görünür, video sessiz ve döngüde kendiliğinden oynar; ses sağ üstteki düğmeyle açılır.
     const video = videoOgesi(sonuc.meme_id, kapak, sonuc.ad)
     gorselDugmesi.setAttribute('aria-label', `${sonuc.ad} videosunu büyüt`)
     gorselDugmesi.append(video, siraIsareti)
-    sesDugmesi = sesDugmesiYap(video, sonuc.meme_id, sira)
     gorselDugmesi.addEventListener('click', () => buyut(kapak, sonuc.ad, sonuc.meme_id, sira, video))
+    medya.append(gorselDugmesi, sesDugmesiYap(video, sonuc.meme_id, sira))
   } else {
     const resim = document.createElement('img')
     resim.src = kapak
@@ -223,38 +252,64 @@ function sonucKarti(sonuc, sira, sorguId) {
     resim.loading = 'lazy'
     gorselDugmesi.append(resim, siraIsareti)
     gorselDugmesi.addEventListener('click', () => buyut(resim.src, sonuc.ad, sonuc.meme_id, sira))
+    medya.append(gorselDugmesi)
   }
 
-  // Hiyerarşi: ad → tepki → gerekçe → oy
+  // Hiyerarşi: ad → tepki → gerekçe
   const govde = oge('div', 'sonuc-govde')
   govde.append(oge('h3', '', sonuc.ad))
   if (sonuc.tepki) govde.append(oge('span', 'tepki', sonuc.tepki))
   govde.append(oge('p', 'neden', sonuc.neden))
 
-  const oylar = oge('div', 'oylar')
-  oylar.setAttribute('role', 'group')
-  oylar.setAttribute('aria-label', `${sonuc.ad} bu duruma uydu mu?`)
-  const durum = oge('span', 'oy-durumu')
-  durum.setAttribute('role', 'status')
-  const dugmeler = [[1, '👍', 'Uydu'], [-1, '👎', 'Uymadı']].map(([deger, simge, ad]) => {
-    const dugme = oge('button', 'oy')
-    dugme.type = 'button'
-    dugme.dataset.izle = deger === 1 ? 'oy-begen' : 'oy-begenme'
-    dugme.setAttribute('aria-pressed', 'false')
-    const isaret = oge('span', '', simge)
-    isaret.setAttribute('aria-hidden', 'true')
-    dugme.append(isaret, document.createTextNode(ad))
-    dugme.addEventListener('click', () => oyVer(sorguId, sonuc.meme_id, sira, deger, dugmeler, durum))
-    return dugme
-  })
-  oylar.append(...dugmeler, durum)
-  govde.append(oylar)
-  if (sesDugmesi) {
-    const kutu = oge('div', 'medya')
-    kutu.append(gorselDugmesi, sesDugmesi)
-    kart.append(kutu, govde)
-  } else kart.append(gorselDugmesi, govde)
+  kart.append(medya, govde, paylasDugmesi(sonuc, sira, sorguId))
   return kart
+}
+
+// ------------------------------------------------------------------ paylaşma
+
+// Telefonda paylaşım menüsü açılır (WhatsApp, Instagram, Telegram…); meme'in kendisi dosya olarak gider.
+// Dosya paylaşamayan tarayıcıda (çoğu masaüstü) meme indirilir, kullanıcı istediği yere kendisi yükler.
+function paylasDugmesi(sonuc, sira, sorguId) {
+  const dugme = oge('button', 'paylas')
+  dugme.type = 'button'
+  dugme.dataset.izle = 'paylas'
+  dugme.setAttribute('aria-label', `${sonuc.ad} meme'ini paylaş`)
+  const ns = 'http://www.w3.org/2000/svg'
+  const simge = document.createElementNS(ns, 'svg')
+  simge.setAttribute('viewBox', '0 0 24 24'); simge.setAttribute('aria-hidden', 'true')
+  const yol = document.createElementNS(ns, 'path')
+  yol.setAttribute('d', 'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6')
+  simge.append(yol)
+  const yazi = oge('span', '', 'Paylaş')
+  dugme.append(simge, yazi)
+  dugme.addEventListener('click', async () => {
+    if (dugme.disabled) return
+    dugme.disabled = true; yazi.textContent = 'Hazırlanıyor…'
+    let sonucu = 'hata'
+    try {
+      const adres = `/gorsel/${encodeURIComponent(sonuc.meme_id)}${sonuc.video ? '/video' : ''}`
+      const yanit = await fetch(adres, { credentials: 'same-origin' })
+      if (!yanit.ok) throw new Error(String(yanit.status))
+      const blob = await yanit.blob()
+      const uzanti = sonuc.video ? 'mp4' : ({ 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type] || 'jpg')
+      const dosya = new File([blob], `${sonuc.meme_id}.${uzanti}`, { type: blob.type || (sonuc.video ? 'video/mp4' : 'image/jpeg') })
+      if (navigator.canShare && navigator.canShare({ files: [dosya] })) {
+        try { await navigator.share({ files: [dosya], title: sonuc.ad }); sonucu = 'paylasildi' }
+        catch (hata) { sonucu = hata && hata.name === 'AbortError' ? 'vazgecildi' : 'hata' }
+      } else {
+        const baglanti = document.createElement('a')
+        baglanti.href = URL.createObjectURL(dosya); baglanti.download = dosya.name
+        document.body.append(baglanti); baglanti.click(); baglanti.remove()
+        setTimeout(() => URL.revokeObjectURL(baglanti.href), 10000)
+        sonucu = 'indirildi'
+      }
+    } catch { sonucu = 'hata' }
+    yazi.textContent = { paylasildi: 'Paylaşıldı', indirildi: 'İndirildi', vazgecildi: 'Paylaş', hata: 'Olmadı, tekrar dene' }[sonucu]
+    dugme.disabled = false
+    if (sonucu !== 'vazgecildi') setTimeout(() => { yazi.textContent = 'Paylaş' }, 2500)
+    kaydet('paylas', { sorgu_id: sorguId, meme_id: sonuc.meme_id, sira, sonuc: sonucu })
+  })
+  return dugme
 }
 
 // ------------------------------------------------------------------ video
@@ -281,7 +336,9 @@ function sesDugmesiYap(video, memeId, sira) {
   dugme.type = 'button'
   dugme.dataset.izle = 'video-ses'
   const yaz = () => {
-    dugme.textContent = video.muted ? '🔇 Ses kapalı' : '🔊 Ses açık'
+    dugme.textContent = video.muted ? '🔇' : '🔊'
+    dugme.setAttribute('aria-label', video.muted ? 'Sesi aç' : 'Sesi kapat')
+    dugme.title = video.muted ? 'Sesi aç' : 'Sesi kapat'
     dugme.setAttribute('aria-pressed', String(!video.muted))
   }
   dugme.addEventListener('click', () => {
@@ -299,23 +356,6 @@ function sesDugmesiYap(video, memeId, sira) {
 document.addEventListener('visibilitychange', () => {
   document.querySelectorAll('video').forEach((v) => { if (document.hidden) v.pause(); else if (!v.closest('[hidden]')) v.play?.().catch(() => {}) })
 })
-
-async function oyVer(sorguId, memeId, sira, deger, dugmeler, durum) {
-  const secili = dugmeler.find((d) => d.getAttribute('aria-pressed') === 'true')
-  const oncekiDeger = secili ? (secili === dugmeler[0] ? 1 : -1) : 0
-  const yeni = oncekiDeger === deger ? 0 : deger // aynı oya yeniden basmak oyu geri alır
-  dugmeler[0].setAttribute('aria-pressed', String(yeni === 1))
-  dugmeler[1].setAttribute('aria-pressed', String(yeni === -1))
-  kaydet('oy', { sorgu_id: sorguId, meme_id: memeId, sira, deger: yeni })
-  try {
-    await istek('/api/oy', { sorgu_id: sorguId, meme_id: memeId, deger: yeni })
-    durum.textContent = yeni === 0 ? 'Oyun geri alındı' : 'Kaydedildi, teşekkürler'
-  } catch (hata) {
-    dugmeler[0].setAttribute('aria-pressed', String(oncekiDeger === 1))
-    dugmeler[1].setAttribute('aria-pressed', String(oncekiDeger === -1))
-    durum.textContent = hata.message
-  }
-}
 
 function ayrintiyiYaz(ayrinti) {
   if (!ayrinti) return
