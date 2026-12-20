@@ -123,6 +123,16 @@ def son_liste(secimler: list[Secim], havuz: list[int], k: int, yol, gercek_puan:
     return sonuc
 
 
+def tekil(indeksler, kartlar) -> list[int]:
+    """Aynı meme'in kopyalarından yalnızca ilk geleni (en iyi sıradakini) bırakır; sıra korunur."""
+    gorulen, sonuc = set(), []
+    for i in indeksler:
+        if kartlar[i].aile not in gorulen:
+            gorulen.add(kartlar[i].aile)
+            sonuc.append(i)
+    return sonuc
+
+
 class Pipeline:
     def __init__(self, dizin: Dizin, karar: KararModeli | None, llm: LLM, ca_model: str | None = None,
                  rerank_model: str | None = None, esik: float = ESIK, tarif_siralayici: HizliReranker | None = None,
@@ -143,7 +153,8 @@ class Pipeline:
         # İsim araması: kısa sorgu bir kartın adında ya da kaynağında aynen geçiyorsa ("ali koç") kullanıcı o kişiyi ya da
         # yapımı arıyordur; o kartlar LLM'siz, hemen döner. Uzun sorguda eşleşenler yalnızca aday havuzunun başına girer.
         isimde, kelimede = self.dizin.isim_eslesmeleri(sorgu)
-        c.isim_adaylari = [i for i in dict.fromkeys(isimde + kelimede + self.dizin.sorgudaki_isimler(sorgu)) if i not in c.haric]
+        c.isim_adaylari = tekil([i for i in dict.fromkeys(isimde + kelimede + self.dizin.sorgudaki_isimler(sorgu))
+                                 if i not in c.haric], self.dizin.kartlar)
         if len(sorgu.split()) <= 3 and [i for i in isimde if i not in c.haric]:
             kartlar = self.dizin.kartlar
             c.yollar = ["isim"]
@@ -264,6 +275,7 @@ class Pipeline:
             if i not in secilen:
                 secilen.append(i)
                 notlar[i].append("sorgudaki isim kartta geçtiği için eklendi")
+        secilen = tekil(secilen, kartlar)
         # Her tepkinin en iyi memleri ortak sıralamada geride kalsa da reranker'a gider; reranker farklı tepkileri görebilsin.
         for ad in agirlik:
             for i in [j for j in np.argsort(-puanlar[ad], kind="stable") if int(j) not in c.haric][:TEPKI_GARANTISI]:
@@ -287,6 +299,8 @@ class Pipeline:
             ekler = [a for a in ek_adaylar if a.indeks not in gorulen]
             # Router tarif yönündeyse tarif adayları başa konur; reranker ve tamamlama onları önce görür.
             havuz = ekler + havuz if c.router and c.router["mod"] == "tarif" else havuz + ekler
+        aday_of = {a.indeks: a for a in havuz}
+        havuz = [aday_of[i] for i in tekil([a.indeks for a in havuz], kartlar)]  # tarif ekleriyle gelen kopyalar da düşer
         c.rerank_havuzu = [a.indeks for a in havuz]
         tarif_kaynakli = {a.indeks for a in ekler}
         sira = {kartlar[a.indeks].id: a.indeks for a in havuz}
@@ -332,6 +346,7 @@ class Pipeline:
                                   "benzerlik": {ad: round(float(p[i]), 3) for ad, p in puanlar.items()},
                                   "son_sira": int((rrf > rrf[i]).sum()) + 1}
         on = [int(i) for i in np.argsort(-rrf, kind="stable") if int(i) not in c.haric][:TARIF_ON_ADAY]
+        on = tekil(on, kartlar)
         sirali, qwen_puani = on, {}
         if self.tarif_siralayici:
             # Görsel eşleştirmede qwen reranker RRF'den iyi sıralıyor; ilk 20'yi görsel tarifine göre yeniden dizer.

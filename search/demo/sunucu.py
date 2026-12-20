@@ -53,7 +53,7 @@ import nezaket  # noqa: E402
 from depo import KATKI_KAPANDI, TR, Depo, SinirAsildi  # noqa: E402
 from dizin import MODEL_ADI, Dizin  # noqa: E402
 from modeller import LLM, HizliReranker, KararModeli, YedekliLLM  # noqa: E402
-from pipeline import Pipeline, kayit_sozlugu  # noqa: E402
+from pipeline import Pipeline, kayit_sozlugu, tekil  # noqa: E402
 from veri import kartlari_oku  # noqa: E402
 
 PORT = 8765
@@ -454,9 +454,11 @@ def ara(veri: AramaIstegi, istek: Request):
         depo.sorgu_bitir(sorgu_id, "tamam", c.sureler.get("toplam", 0), sonuclar,
                          {**tam_kayit(c, denetim), **zamanlama, **isaret, **ayar, "kufursuz": veri.kufursuz, "tur": veri.tur})
         # Ağır bir durumda (uyarı varsa) şaka meme'i önerilmediği için "daha fazla" da yoktur.
-        gosterilen = {s.indeks for s in c.secimler}
-        kalan_adaylar = [] if c.uyari else list(dict.fromkeys(
-            i for i in c.rerank_havuzu + [a.indeks for a in c.tarif_adaylari] if i not in gosterilen and i not in haric))
+        kartlar_ = durum["dizin"].kartlar
+        gosterilen = {kartlar_[s.indeks].aile for s in c.secimler}
+        kalan_adaylar = [] if c.uyari else [i for i in tekil(
+            dict.fromkeys(c.rerank_havuzu + [a.indeks for a in c.tarif_adaylari]), kartlar_)
+            if kartlar_[i].aile not in gosterilen and i not in haric]
         with daha_kilidi:
             daha_havuzu[sorgu_id] = (kimlik, kalan_adaylar[:DAHA_EN_FAZLA])
             while len(daha_havuzu) > 2000:
