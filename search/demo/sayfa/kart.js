@@ -106,6 +106,8 @@ function uretimEylemleri(adres, ad, baslik) {
   const paylas = oge('button', 'kart-eylem')
   paylas.type = 'button'
   paylas.dataset.izle = 'uretim-paylas'
+  paylas.setAttribute('aria-label', `${baslik} meme'ini paylaş`)
+  paylas.title = 'Paylaş'
   const yazi = oge('span', '', 'Paylaş')
   paylas.append(simge('M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6'), yazi)
   paylas.addEventListener('click', async () => {
@@ -120,6 +122,8 @@ function uretimEylemleri(adres, ad, baslik) {
   indirme.href = adres
   indirme.download = `${ad}.webp`
   indirme.dataset.izle = 'uretim-indir'
+  indirme.setAttribute('aria-label', `${baslik} meme'ini indir`)
+  indirme.title = 'İndir'
   indirme.append(simge('M12 3v12M7 10l5 5 5-5M5 21h14'), oge('span', '', 'İndir'))
   return [paylas, indirme]
 }

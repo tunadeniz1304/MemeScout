@@ -400,8 +400,17 @@ body.sonuc-modu main:has(.sonuc-duzeni.ozelli) { max-width: 1240px; }
 .ozel-serit h2 { margin: 0; font-size: 16px; color: var(--vurgu-koyu); }
 .ozel-serit .soluk { margin: 2px 12px 10px 0; font-size: 12.5px; }
 .ozel-serit-liste { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 12px 4px 0; -webkit-overflow-scrolling: touch; }
-.ozel-serit-liste .ozel-meme { flex: 0 0 60%; scroll-snap-align: start; background: var(--kart); border-radius: 12px; padding: 8px; }
-.ozel-serit-liste .ozel-meme img { max-height: 180px; object-fit: contain; background: #f1f2f6; }
+.ozel-serit-liste .ozel-meme { flex: 0 0 36%; scroll-snap-align: start; background: var(--kart); border-radius: 12px; padding: 8px; }
+/* Küçük kartta yalnızca simgeler kalır; ad tek satıra kısalır. */
+.ozel-serit-liste .ozel-meme { padding: 6px; min-width: 0; overflow: hidden; }
+.ozel-serit-liste figcaption { min-width: 0; }
+.ozel-serit-liste figcaption { font-size: 12px; }
+.ozel-serit-liste figcaption > a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ozel-serit-liste .meme-eylemleri { gap: 4px; flex-wrap: nowrap; }
+.ozel-serit-liste .kart-eylem { flex: 1; padding: 4px; min-width: 0; justify-content: center; }
+.ozel-serit-liste .kart-eylem span { display: none; }
+.ozel-serit-liste .kart-eylem svg { width: 18px; height: 18px; }
+.ozel-serit-liste .ozel-meme img { max-height: 115px; object-fit: contain; background: #f1f2f6; }
 @media (max-width: 900px) {
   .sonuc-duzeni.ozelli { grid-template-columns: 1fr; }
   .uretim, .uretici-formu { grid-template-columns: 1fr; flex-direction: column; }
