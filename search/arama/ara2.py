@@ -177,6 +177,9 @@ def sayfa_yaz(c: Calisma, pipeline: Pipeline, dosya: Path = SONUC_SAYFASI) -> No
     e = html.escape
     kartlar = pipeline.dizin.kartlar
     llm = {l["adim"]: l for l in c.llm}
+    if "anlama" in llm:  # birleşik çağrı iki adımın yerini tutar
+        llm.setdefault("girdi_iyilestirme", llm["anlama"])
+        llm.setdefault("context_agent", llm["anlama"])
     rerank_no = {s.indeks: (no, s) for no, s in enumerate(c.rerank_secimleri, 1)}
     sonuc_no = {s.indeks: no for no, s in enumerate(c.secimler, 1)}
     qwen_no = {o["indeks"]: (no, o["puan"]) for no, o in enumerate(c.qwen["siralama"], 1)} if c.qwen else {}

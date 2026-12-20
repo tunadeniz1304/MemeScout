@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-from ajanlar import PUAN_ESIGI, context_agent, girdi_iyilestir, rerank
+from ajanlar import PUAN_ESIGI, anla, context_agent, girdi_iyilestir, rerank
 from dizin import Dizin, rrf_birlestir, tr_kucuk
 from modeller import LLM, OTURUM, HizliReranker, KararModeli, ModelHatasi, RouterKarari
 
@@ -124,7 +124,9 @@ def son_liste(secimler: list[Secim], havuz: list[int], k: int, yol, gercek_puan:
 class Pipeline:
     def __init__(self, dizin: Dizin, karar: KararModeli | None, llm: LLM, ca_model: str | None = None,
                  rerank_model: str | None = None, esik: float = ESIK, tarif_siralayici: HizliReranker | None = None,
-                 iyilestir: bool = True):
+                 iyilestir: bool = True, birlesik: bool = True):
+        """`birlesik`: girdi iyileştirme ve Context Agent tek LLM çağrısında yapılır (bir gidiş-dönüş daha az)."""
+        self.birlesik = birlesik
         self.dizin, self.karar, self.llm = dizin, karar, llm
         self.ca_model, self.rerank_model, self.esik = ca_model, rerank_model, esik
         self.tarif_siralayici, self.iyilestir = tarif_siralayici, iyilestir
@@ -136,7 +138,14 @@ class Pipeline:
         c = Calisma(sorgu=sorgu, ton=ton, izle=izle, haric=frozenset(haric))
         OTURUM.set(uuid.uuid4().hex)  # bu aramanın bütün LLM çağrıları tek oturum
         bas = time.perf_counter()
-        if self.iyilestir:
+        if self.iyilestir and self.birlesik:
+            try:
+                c.iyilestirme, c.context, bilgi = anla(self.llm, sorgu, ton, model=self.ca_model)
+                c.llm.append({"adim": "anlama", **bilgi})
+            except ModelHatasi as hata:
+                c.hatalar.append(str(hata))  # eski iki çağrıya dönülür
+            c.sureler["iyilestirme"] = time.perf_counter() - bas
+        if self.iyilestir and c.iyilestirme is None:
             try:
                 c.iyilestirme, bilgi = girdi_iyilestir(self.llm, sorgu, model=self.ca_model)
                 c.llm.append({"adim": "girdi_iyilestirme", **bilgi})
@@ -173,17 +182,30 @@ class Pipeline:
         c.sureler["toplam"] = time.perf_counter() - bas
         return c
 
+    def hizli(self, sorgu: str, k: int = 5, haric: frozenset[int] = frozenset()) -> list[int]:
+        """LLM'siz ön sonuç: kullanıcının ham cümlesi durum, tarif ve anahtar kelime kanallarında aranıp RRF ile
+        birleştirilir. Sayfa bunu tam arama bitene kadar gösterir; ~0,1-0,3 sn sürer, kota harcamaz."""
+        q = self.dizin.vektor(sorgu)
+        durum, _ = self.dizin.durum_puani(q)
+        puanlar = {"durum": durum, "tarif": self.dizin.tarif_puani(q),
+                   "anahtar kelime": self.dizin.anahtar_puani(sorgu)}
+        rrf, _ = rrf_birlestir(puanlar, gecersiz_sifir={"anahtar kelime"}, agirlik={"tarif": 0.5})
+        if haric:
+            rrf[list(haric)] = -np.inf
+        return [int(i) for i in np.argsort(-rrf, kind="stable")[:k] if np.isfinite(rrf[i])]
+
     def _durum_yolu(self, c: Calisma, q: np.ndarray, k: int, ek_adaylar: list[Aday], aday_sayisi: int = ADAY_SAYISI,
                     gercek_puan: bool = False) -> list[Secim]:
         kartlar = self.dizin.kartlar
         bas = time.perf_counter()
-        ca = None
-        try:
-            ca, bilgi = context_agent(self.llm, c.sorgu, c.ton, model=self.ca_model, anlam=c.anlam)
-            c.context = ca
-            c.llm.append({"adim": "context_agent", **bilgi})
-        except ModelHatasi as hata:
-            c.hatalar.append(str(hata))
+        ca = c.context  # birleşik anlama çağrısı geldiyse context zaten hazır
+        if ca is None:
+            try:
+                ca, bilgi = context_agent(self.llm, c.sorgu, c.ton, model=self.ca_model, anlam=c.anlam)
+                c.context = ca
+                c.llm.append({"adim": "context_agent", **bilgi})
+            except ModelHatasi as hata:
+                c.hatalar.append(str(hata))
         c.sureler["context_agent"] = time.perf_counter() - bas
 
         bas = time.perf_counter()

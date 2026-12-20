@@ -53,7 +53,7 @@ import nezaket  # noqa: E402
 from depo import KATKI_KAPANDI, TR, Depo, SinirAsildi  # noqa: E402
 from dizin import MODEL_ADI, Dizin  # noqa: E402
 from modeller import LLM, HizliReranker, KararModeli, YedekliLLM  # noqa: E402
-from pipeline import TAMAMLAMA_NEDENI, Pipeline, kayit_sozlugu  # noqa: E402
+from pipeline import Pipeline, kayit_sozlugu  # noqa: E402
 from veri import kartlari_oku  # noqa: E402
 
 PORT = 8765
@@ -77,7 +77,6 @@ AYAR_ACIK = os.environ.get("DEMO_AYAR") == "1"
 AYAR_PAYI = float(os.environ.get("DEMO_AYAR_PAYI", "0.5"))  # gerçek puan koluna düşen aramaların payı
 AYAR_HAVUZU = 20
 AYAR_ADLARI = {None: "Ayar öncesi (havuz 30)", "havuz20": "Havuz 20", "havuz20+puan": "Havuz 20 + gerçek puan"}
-TAMAMLAMA_GORUNEN = "Tam uymayabilir ama arama bunu da yakın buldu."  # reranker seçmediği için eklenen sonuçta
 SAYFA = DEMO / "sayfa"
 YENILE = "Sayfayı yenileyip yeniden dene."  # tarayıcının kimliği yoksa ya da çerezi silindiyse
 # Tarayıcı sayfada yalnızca bu siteden gelen betik, stil ve görseli çalıştırır; sayfa başka sitede çerçevelenemez.
@@ -442,8 +441,7 @@ def ara(veri: AramaIstegi, istek: Request):
         # Modelin yazdığı metinler ekrana gitmeden süzülür: kaba ya da talimat kalıntılı açıklama gösterilmez.
         sonuclar = [
             {"meme_id": kartlar[s.indeks].id, "ad": kartlar[s.indeks].ad, "video": kartlar[s.indeks].video,
-             "neden": TAMAMLAMA_GORUNEN if s.neden == TAMAMLAMA_NEDENI
-             else nezaket.guvenli_cikti(meme_yaz(s.neden), nezaket.TARAFSIZ_NEDEN),
+             "neden": kartlar[s.indeks].durum,  # reranker gerekçe yazmaz; kartın kendi durumu gösterilir
              "tepki": nezaket.guvenli_cikti(s.tepki, sinir=40) if s.tepki and s.tepki != "diğer" else None}
             for s in c.secimler
         ]
@@ -468,6 +466,21 @@ def ara(veri: AramaIstegi, istek: Request):
         arama_yeri.release()
         with aktif_kilit:
             aktif.discard(kimlik)
+
+
+@app.post("/api/hizli")
+def hizli(veri: AramaIstegi, istek: Request):
+    """Tam arama sürerken sayfanın hemen gösterdiği ön sonuç: LLM yok, arama hakkından düşmez, kayda girmez.
+    Küfür taramasına takılabilecek sorguda ön sonuç gösterilmez; karar tam aramanındır."""
+    if not ziyaretci(istek):
+        return hata_yaniti(401, YENILE)
+    sorgu = " ".join(veri.sorgu.split())[:EN_UZUN_SORGU]
+    bulgu = nezaket.tara(sorgu)
+    if len(sorgu) < 2 or bulgu["kesin"] or bulgu["supheli"] or (bulgu["tuna"] and bulgu["hakaret"]):
+        return {"sonuclar": []}
+    kartlar = durum["dizin"].kartlar
+    sira = durum["pipeline"].hizli(sorgu, k=5, haric=haric_kumesi(veri.kufursuz, veri.tur))
+    return {"sonuclar": [ek_sonuc(kartlar[i]) for i in sira]}
 
 
 @app.post("/api/daha")
