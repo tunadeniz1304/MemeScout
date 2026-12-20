@@ -353,9 +353,23 @@ body.sonuc-modu .tanitim p, body.sonuc-modu .ornek-alani, body.sonuc-modu .ikon-
 .veya { display: flex; align-items: center; gap: 14px; margin: 44px auto 0; max-width: 520px; color: var(--soluk); font-size: 13px; font-weight: 800; letter-spacing: .12em; }
 .veya::before, .veya::after { content: ""; flex: 1; height: 1px; background: var(--cizgi); }
 .yarat { margin: 22px auto 18px; text-align: center; }
-.yarat h2 { margin: 0; font-size: 17px; color: var(--govde); }
-.yarat .soluk { margin: 3px 0 12px; font-size: 13px; }
-.sablon-seridi { list-style: none; margin: 0 auto; padding: 0; max-width: 560px; display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; text-align: left; }
+.yarat-baslik {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 0 auto 12px; padding: 10px 22px; font: inherit; color: var(--govde);
+  background: var(--kart); border: 1px solid var(--kenar); border-radius: 14px; cursor: pointer; box-shadow: var(--golge);
+}
+.yarat-baslik:hover { border-color: var(--vurgu-koyu); background: var(--vurgu-acik); }
+.yarat-ad { font-size: 17px; font-weight: 800; }
+.yarat-baslik .soluk { font-size: 13px; }
+.yarat-baslik b { color: var(--vurgu-koyu); }
+.sablon-kaydirma { overflow: hidden; margin: 0 auto; max-width: 640px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.sablon-seridi { list-style: none; margin: 0; padding: 4px 0; display: flex; gap: 8px; width: max-content; text-align: left; animation: serit var(--sure, 200s) linear infinite; }
+.sablon-seridi li { width: 86px; flex: none; }
+.sablon-kaydirma:hover .sablon-seridi, .sablon-kaydirma:focus-within .sablon-seridi { animation-play-state: paused; }
+@keyframes serit { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.sablon-kaydirma.izgara { overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.sablon-kaydirma.izgara .sablon-seridi { width: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); animation: none; }
+.sablon-kaydirma.izgara .sablon-seridi li { width: auto; }
+@media (prefers-reduced-motion: reduce) { .sablon-seridi { animation: none; } .sablon-kaydirma { overflow-x: auto; } }
 .sablon { display: block; background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; overflow: hidden; color: var(--govde); text-decoration: none; box-shadow: var(--golge); }
 .sablon:hover { border-color: var(--vurgu-koyu); }
 .sablon img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #f1f2f6; }

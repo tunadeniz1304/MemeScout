@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>MemeScout · Arama denemesi</title>
-  <link rel="stylesheet" href="/sayfa/stil.css?v=14">
+  <link rel="stylesheet" href="/sayfa/stil.css?v=15">
 </head>
 <body class="acilis">
   <header class="ust">
@@ -50,10 +50,11 @@
         </div>
         <div class="veya" id="veya" hidden aria-hidden="true"><span>VEYA</span></div>
         <section class="yarat" id="yarat" hidden aria-labelledby="yarat-basligi">
-          <h2 id="yarat-basligi">Kendi meme'ini yarat</h2>
-          <p class="soluk">Bir şablon seç, durumunu yaz; yazıları biz yerleştirelim.</p>
-          <ul class="sablon-seridi" id="sablon-seridi"></ul>
-          <button type="button" class="son-temizle" id="sablon-tumu" hidden data-izle="sablon-tumu">Tüm şablonları göster</button>
+          <button type="button" class="yarat-baslik" id="yarat-dugmesi" aria-expanded="false" aria-controls="sablon-seridi" data-izle="sablon-tumu">
+            <span class="yarat-ad" id="yarat-basligi">Kendi meme'ini yarat</span>
+            <span class="soluk">Bir şablon seç, durumunu yaz; yazıları biz yerleştirelim. <b id="yarat-ipucu">Tümünü gör</b></span>
+          </button>
+          <div class="sablon-kaydirma" id="sablon-kaydirma"><ul class="sablon-seridi" id="sablon-seridi"></ul></div>
         </section>
         <p class="kayit-notu">Deneme sürümü. Sistemi geliştirmek için aramalar, tıklamalar ve IP adresi kaydedilir; adın kaydedilmez.</p>
       </div>
@@ -109,6 +110,6 @@
   </footer>
   <script src="/sayfa/ortak.js?v=5"></script>
   <script src="/sayfa/kart.js?v=4"></script>
-  <script src="/sayfa/uygulama.js?v=19"></script>
+  <script src="/sayfa/uygulama.js?v=20"></script>
 </body>
 </html>

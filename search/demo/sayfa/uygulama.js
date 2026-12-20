@@ -49,16 +49,19 @@ function aramayiAc(ben) {
 
 // --- kendi meme'ini yarat: şablon şeridi --------------------------------------------------------
 
-const SERIT_ILK = 12
+// Şablonlar yavaşça kayan bir şeritte durur (kaydırma için liste iki kez yazılır); başlığa tıklayınca hepsi ızgara olur.
 async function sablonSeridiniYaz() {
   let veri
   try { veri = await istek('/api/sablonlar') } catch { return }
   const liste = [...veri.sablonlar].sort(() => Math.random() - 0.5)
-  const ciz = (adet) => $('#sablon-seridi').replaceChildren(...liste.slice(0, adet).map((s) => {
+  if (!liste.length) return
+  const kart = (s, kopya) => {
     const li = oge('li')
+    if (kopya) li.setAttribute('aria-hidden', 'true')
     const a = oge('a', 'sablon')
     a.href = `/meme/${encodeURIComponent(s.id)}#uretici`
     a.dataset.izle = 'sablon-sec'
+    if (kopya) a.tabIndex = -1
     const resim = document.createElement('img')
     resim.src = `/gorsel/${encodeURIComponent(s.id)}`
     resim.alt = ''
@@ -66,12 +69,23 @@ async function sablonSeridiniYaz() {
     a.append(resim, oge('span', '', s.ad))
     li.append(a)
     return li
-  }))
-  ciz(SERIT_ILK)
-  $('#yarat').hidden = !liste.length
-  $('#veya').hidden = !liste.length
-  $('#sablon-tumu').hidden = liste.length <= SERIT_ILK
-  $('#sablon-tumu').onclick = () => { ciz(liste.length); $('#sablon-tumu').hidden = true; kaydet('sablon_tumu', {}) }
+  }
+  const seritCiz = () => {
+    $('#sablon-seridi').replaceChildren(...liste.map((s) => kart(s, false)), ...liste.map((s) => kart(s, true)))
+    $('#sablon-seridi').style.setProperty('--sure', `${liste.length * 3}s`)
+  }
+  seritCiz()
+  $('#yarat').hidden = false
+  $('#veya').hidden = false
+  $('#yarat-dugmesi').addEventListener('click', () => {
+    const acik = $('#yarat-dugmesi').getAttribute('aria-expanded') !== 'true'
+    $('#yarat-dugmesi').setAttribute('aria-expanded', String(acik))
+    $('#sablon-kaydirma').classList.toggle('izgara', acik)
+    $('#yarat-ipucu').textContent = acik ? 'Şeridi göster' : 'Tümünü gör'
+    if (acik) $('#sablon-seridi').replaceChildren(...liste.map((s) => kart(s, false)))
+    else seritCiz()
+    kaydet(acik ? 'sablon_tumu' : 'sablon_serit', {})
+  })
 }
 
 // --- sana özel meme: arama sürerken arkada şablon aranır ----------------------------------------
