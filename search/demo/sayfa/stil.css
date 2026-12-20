@@ -396,9 +396,14 @@ body.sonuc-modu main:has(.sonuc-duzeni.ozelli) { max-width: 1240px; }
 .uretim-kutusu { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--soluk); }
 .uretim-kutusu input { font: inherit; font-size: 15px; color: var(--govde); padding: 8px 10px; border: 1px solid var(--kenar); border-radius: 10px; }
 .uretim-kutulari .dugme { align-self: flex-start; padding: 8px 14px; background: var(--vurgu-acik); color: var(--vurgu-koyu); border-color: var(--vurgu-koyu); }
+.ozel-serit { list-style: none; background: var(--vurgu-acik); border: 1px solid var(--cizgi); border-radius: 16px; padding: 12px 0 12px 12px; }
+.ozel-serit h2 { margin: 0; font-size: 16px; color: var(--vurgu-koyu); }
+.ozel-serit .soluk { margin: 2px 12px 10px 0; font-size: 12.5px; }
+.ozel-serit-liste { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 12px 4px 0; -webkit-overflow-scrolling: touch; }
+.ozel-serit-liste .ozel-meme { flex: 0 0 72%; scroll-snap-align: start; background: var(--kart); border-radius: 12px; padding: 8px; }
+.ozel-serit-liste .ozel-meme img { max-height: 230px; object-fit: contain; background: #f1f2f6; }
 @media (max-width: 900px) {
   .sonuc-duzeni.ozelli { grid-template-columns: 1fr; }
-  .sana-ozel { position: static; order: -1; }
   .uretim, .uretici-formu { grid-template-columns: 1fr; flex-direction: column; }
 }
 

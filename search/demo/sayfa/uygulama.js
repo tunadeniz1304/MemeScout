@@ -90,9 +90,11 @@ async function sablonSeridiniYaz() {
 
 // --- sana özel meme: arama sürerken arkada şablon aranır ----------------------------------------
 
-function sanaOzelYaz(veri, aramaNo) {
-  if (aramaNo !== sonAramaNo || !veri.memeler.length) return
-  $('#sana-ozel-liste').replaceChildren(...veri.memeler.map((m) => {
+const DAR_EKRAN = matchMedia('(max-width: 900px)')
+let sonOzel = null
+
+function ozelKartlari(veri) {
+  return veri.memeler.map((m) => {
     const kutu = oge('figure', 'ozel-meme')
     const resim = document.createElement('img')
     resim.src = m.gorsel
@@ -108,9 +110,36 @@ function sanaOzelYaz(veri, aramaNo) {
     alt.append(ad, eylemler)
     kutu.append(resim, alt)
     return kutu
-  }))
-  $('#sana-ozel').hidden = false
-  $('#sonuc-duzeni').classList.add('ozelli')
+  })
+}
+
+// Masaüstünde sonuçların sağında panel; dar ekranda 3. sonucun arkasına giren, yana kaydırılan tek satırlık şerit.
+function sanaOzelYerlestir() {
+  $('#sonuclar .ozel-serit')?.remove()
+  if (!sonOzel) return
+  if (DAR_EKRAN.matches) {
+    $('#sana-ozel').hidden = true
+    $('#sonuc-duzeni').classList.remove('ozelli')
+    const li = oge('li', 'ozel-serit')
+    li.append(oge('h2', '', 'Sana özel meme de oluşturduk'), oge('p', 'soluk', 'Yana kaydır; durumuna uyan şablonlara senin cümlenle yazdık.'))
+    const serit = oge('div', 'ozel-serit-liste')
+    serit.append(...ozelKartlari(sonOzel))
+    li.append(serit)
+    const sonuclar = $('#sonuclar')
+    sonuclar.insertBefore(li, sonuclar.children[3] || null)
+  } else {
+    $('#sana-ozel-liste').replaceChildren(...ozelKartlari(sonOzel))
+    $('#sana-ozel').hidden = false
+    $('#sonuc-duzeni').classList.add('ozelli')
+  }
+}
+DAR_EKRAN.addEventListener('change', sanaOzelYerlestir)
+
+function sanaOzelYaz(veri, aramaNo) {
+  if (aramaNo !== sonAramaNo || !veri.memeler.length) return
+  sonOzel = veri
+  // Sonuçlar henüz gelmediyse şerit, sonuçlar yazılınca yerleştirilir.
+  if (!DAR_EKRAN.matches || $('#sonuclar').children.length) sanaOzelYerlestir()
   kaydet('sana_ozel_geldi', { adet: veri.memeler.length, sablonlar: veri.memeler.map((m) => m.id).join(',') })
 }
 
@@ -186,6 +215,7 @@ async function ara(ornektenMi) {
   beklemeyiBaslat()
   const govde = { sorgu, kufursuz: $('#kufursuz').checked, tur: secilenTur() }
   const aramaNo = ++sonAramaNo
+  sonOzel = null
   $('#sana-ozel').hidden = true
   $('#sonuc-duzeni').classList.remove('ozelli')
   // Arama sürerken arkada şablon aranır; uyan varsa sonuçların yanında hazır bir meme gösterilir.
@@ -225,6 +255,7 @@ function sonuclariYaz(veri, sorgu) {
     : `“${kisa}” için uygun meme bulunamadı`
   baslik.hidden = false
   $('#sonuclar').replaceChildren(...veri.sonuclar.map((sonuc, i) => sonucKarti(sonuc, i + 1, veri.sorgu_id)))
+  sanaOzelYerlestir()
   sonucSayisi = veri.sonuclar.length
   sonBaslik = kisa
   $('#daha-dugmesi').hidden = !veri.daha_var
@@ -249,7 +280,7 @@ $('#daha-dugmesi').addEventListener('click', async () => {
     $('#sonuc-basligi').textContent = `“${sonBaslik}” için ${sonucSayisi} meme`
     kaydet('daha_fazla', { sorgu_id: sonSorguId, gelen: veri.sonuclar.length })
     dugme.hidden = !veri.daha_var
-    $('#sonuclar').children[ilk]?.querySelector('.gorsel-dugmesi')?.focus({ preventScroll: true })
+    document.querySelectorAll('#sonuclar li.sonuc')[ilk]?.querySelector('.gorsel-dugmesi')?.focus({ preventScroll: true })
   } catch (hata) {
     $('#arama-hatasi').textContent = hata.message
   } finally {
