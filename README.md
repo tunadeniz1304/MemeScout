@@ -39,16 +39,17 @@ MemeScout helps content teams and everyday users find a Turkish meme that fits a
 
 This project is developed as part of the **SENG 429** course.
 
-> **Status:** The search pipeline is designed (see [docs/architecture.md](docs/architecture.md)); the annotation platform is in development.
+> **Status:** The annotation platform is in use and the search pipeline runs as a demo (see [search/](search/)); evaluation is next.
 
 ## Features
 
-**Search** (designed, see [docs/architecture.md](docs/architecture.md))
+**Search** (working prototype, see [search/](search/))
 
-- [ ] Situation or chat → meme: Router, Context Agent, hybrid search and an LLM reranker
-- [ ] Description → meme: search by visual description and keywords
-- [ ] A "why this meme" note for every result
-- [ ] Refine loop: "daha alaycı olsun" (more sarcastic), "daha az kaba" (less crude)
+- [x] Situation or chat → meme: Router, Context Agent, hybrid search and an LLM reranker
+- [x] Description → meme: search by visual description and keywords
+- [x] A "why this meme" note for every result
+- [x] Refine loop: "daha alaycı olsun" (more sarcastic), "daha az kaba" (less crude), in the command-line tool
+- [x] Public demo site with rate limits, votes and meme uploads
 - [ ] Content warning labels (political, crude, sensitive): flagged, never hidden
 
 **Annotation platform** (in development)
@@ -71,7 +72,7 @@ This project is developed as part of the **SENG 429** course.
 | Frontend       | React, Vite                                       |
 | Backend        | Python, FastAPI, SQLModel                         |
 | Database       | PostgreSQL (SQLite in tests)                      |
-| Search         | bge-m3 embeddings, Qdrant, LLM reranker (planned) |
+| Search         | bge-m3 embeddings, BM25, RRF, LLM reranker        |
 | Infrastructure | Vercel (frontend and API), Supabase (PostgreSQL)  |
 | Testing        | pytest                                            |
 
@@ -102,7 +103,7 @@ DATABASE_URL=sqlite:///./memescout.db
 
 Sign-up is closed by default. To allow it locally, also add `REGISTRATION_OPEN=1` to that file and `VITE_REGISTRATION_OPEN=1` to `annotation-platform/frontend/.env`.
 
-The other backend settings and the meme import script are described in [annotation-platform/README.md](annotation-platform/README.md).
+The other backend settings and the meme import script are described in [annotation-platform/README.md](annotation-platform/README.md). The search pipeline has its own setup and keys in [search/README.md](search/README.md).
 
 > [!WARNING]
 > Never commit `.env` or any secret. It is ignored by `.gitignore`.
@@ -116,7 +117,7 @@ npm run dev                     # from annotation-platform/frontend
 
 ## Usage
 
-The annotation platform runs locally (see [Getting Started](#getting-started)); the search pipeline is designed in [docs/architecture.md](docs/architecture.md).
+The annotation platform runs locally (see [Getting Started](#getting-started)). To run a search from the command line or start the demo, see [search/README.md](search/README.md).
 
 ## Testing
 
@@ -126,7 +127,7 @@ pytest                          # from annotation-platform/backend
 
 ## Architecture
 
-MemeScout has two parts. The annotation platform builds the labeled meme dataset. The search pipeline (designed, not implemented yet) reads that dataset from two indexes and answers queries. Details are in [docs/architecture.md](docs/architecture.md), [docs/annotation.md](docs/annotation.md) and the decision records in [docs/adr/](docs/adr/).
+MemeScout has two parts. The annotation platform builds the labeled meme dataset. The search pipeline ([search/](search/)) reads the labeled meme cards into two indexes and answers queries. Details are in [docs/architecture.md](docs/architecture.md), [docs/annotation.md](docs/annotation.md) and the decision records in [docs/adr/](docs/adr/).
 
 ```mermaid
 flowchart LR
@@ -154,6 +155,7 @@ The full pipeline, including the preparation steps (in Turkish):
 │   ├── frontend/         # React + Vite annotation UI
 │   └── openapi.yaml      # API contract shared by both sides
 ├── docs/                 # Architecture, annotation guide, ADRs, images
+├── search/               # Search pipeline (arama/) and public demo (demo/)
 ├── AGENTS.md             # Rules for AI coding agents
 ├── BRIEF.md              # Project brief
 ├── CHANGELOG.md
@@ -171,7 +173,7 @@ Development is organized into phases. Each phase ends with a tagged release (`v0
 | ----- | --------------------------------------------------------------- | ----------- |
 | P1    | Design: architecture, annotation guide, API contract            | Done        |
 | P2    | Dataset: annotation platform, ~300 labeled memes, gold records  | In progress |
-| P3    | Search pipeline: Router, Context Agent, hybrid search, reranker | Planned     |
+| P3    | Search pipeline: Router, Context Agent, hybrid search, reranker | In progress |
 | P4    | Evaluation and demo: test set, baselines, metrics, final report | Planned     |
 
 See [open issues](https://github.com/tunadeniz1304/SENG_429/issues) for details.

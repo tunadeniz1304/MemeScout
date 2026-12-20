@@ -1,0 +1,11 @@
+# CPU sürümü için önce: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+sentence-transformers
+rank-bm25
+pyyaml
+numpy
+requests
+# demo sunucusu
+fastapi
+uvicorn
+pillow
