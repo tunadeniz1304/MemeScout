@@ -2,79 +2,86 @@
 
 # MemeScout
 
-**An agentic meme assistant that understands Turkish situations and chats, finds memes that fit, and explains each pick.**
+**Describe a situation in everyday Turkish and get memes that fit it.**
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![PR Checks](https://github.com/tunadeniz1304/SENG_429/actions/workflows/pr-checks.yml/badge.svg)](https://github.com/tunadeniz1304/SENG_429/actions/workflows/pr-checks.yml)
-![Status](https://img.shields.io/badge/status-in%20development-orange)
+[![PR Checks](https://github.com/tunadeniz1304/MemeScout/actions/workflows/pr-checks.yml/badge.svg)](https://github.com/tunadeniz1304/MemeScout/actions/workflows/pr-checks.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Status](https://img.shields.io/badge/status-working%20prototype-orange)
 
-[Overview](#overview) · [Getting Started](#getting-started) · [Usage](#usage) · [Architecture](#architecture) · [Contributing](#contributing)
+[How it works](#how-it-works) · [Features](#features) · [Getting Started](#getting-started) · [Status and limits](#status-and-limits) · [Documentation](#documentation)
 
 </div>
 
 ---
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Configuration](#configuration)
-  - [Running Locally](#running-locally)
-- [Usage](#usage)
-- [Testing](#testing)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [Team](#team)
-- [License](#license)
-
 ## Overview
 
-MemeScout helps content teams and everyday users find a Turkish meme that fits a situation or a chat. Unlike plain semantic search, it looks at the feeling behind the message, not only the topic, and explains each pick.
+Search for *"yarın sunumum var, çok stresliyim"* ("I have a presentation tomorrow and I'm very stressed") with plain semantic search and you get memes about presentations. What you wanted was a meme about not being ready.
 
-This project is developed as part of the **SENG 429** course.
+MemeScout is a Turkish meme search assistant that looks for the feeling behind a message, not only its topic. It accepts three kinds of input:
 
-> **Status:** The annotation platform is in use and the search pipeline runs as a demo (see [search/](search/)); evaluation is next.
+| Input | Example |
+| ----- | ------- |
+| A situation | "teslim tarihine iki saat kaldı daha başlamadım" (two hours to the deadline and I haven't started) |
+| A pasted chat | It looks for a meme that answers the last message |
+| A description of a meme | "beyaz tüylü ağlayan köpek" (crying white fluffy dog) |
+
+The repository has two applications:
+
+- **[search/](search/)**: the search pipeline, a command-line tool and a demo site.
+- **[annotation-platform/](annotation-platform/)**: the web app the team built to label memes.
+
+MemeScout was built by a four-person team for the **SENG 429** course. The code comments, the interface and most of the design documents are in Turkish.
+
+## How it works
+
+Every meme has a *card*: when it is used, example situations, when it does **not** fit, emotion and intent labels, cultural background and a description of the image. Search runs over these cards.
+
+```mermaid
+flowchart LR
+    Query["User message"] --> U["Understanding step (LLM)"] --> Router{"Router"}
+    Router -->|situation or chat| Hybrid["Hybrid search: bge-m3 + BM25"] --> RRF["RRF and label adjustments: ~30 candidates"] --> Rerank["LLM reranker"] --> Result["Memes that fit"]
+    Router -->|description| Desc["Search on image descriptions"] --> RRF2["RRF and Qwen3 reranker"] --> Result
+    Query --> Match["Template matcher"] --> Gen["Meme generator (LLM text + PIL)"] --> Made["New memes"]
+    Cards[("Meme cards")] --> Hybrid
+    Cards --> Desc
+    Cards --> Match
+```
+
+1. **Understand.** One LLM call rewrites the message in plain Turkish, drops surface details (step-back), picks emotion and intent labels, and imagines the card of a fitting meme (HyDE).
+2. **Route.** Situations and descriptions take different paths. If the router is less than 70% sure, both run.
+3. **Search.** Vector search finds similar meanings and BM25 finds names, quotes and slang. Reciprocal Rank Fusion merges the lists. Matching labels move a meme up; a message close to a card's "does not fit" notes moves it down.
+4. **Rerank.** An LLM picks the best memes from the candidates. It can only choose from the retrieved cards, so it cannot invent a meme.
+
+For serious situations such as a death or a grave illness, the pipeline is instructed not to suggest joke memes.
 
 ## Features
 
-**Search** (working prototype, see [search/](search/))
+**Search and demo site**
 
-- [x] Situation or chat → meme: Router, Context Agent, hybrid search and an LLM reranker
-- [x] Description → meme: search by visual description and keywords
-- [x] A "why this meme" note for every result
-- [x] Refine loop: "daha alaycı olsun" (more sarcastic), "daha az kaba" (less crude), in the command-line tool
-- [x] Public demo site with rate limits, votes and meme uploads
-- [ ] Content warning labels (political, crude, sensitive): flagged, never hidden
+- Search by situation, chat or description, over images, templates and videos (including the spoken line)
+- Meme generator: writes text for a matching template and draws it with correct Turkish capitals, without an image model
+- Refine requests such as "daha alaycı olsun" (more sarcastic) or "daha az kaba" (less crude), in the command-line tool
+- Rate limits, votes, meme uploads, a profanity guard and fallback between LLM providers
 
-**Annotation platform** (in development)
+**Annotation platform**
 
-- [x] API contract shared by frontend and backend ([openapi.yaml](annotation-platform/openapi.yaml))
-- [x] Login and user management
-- [x] Blind double labeling, review and gold records
-- [x] Leakage check for test queries
-- [x] Agreement and progress dashboards (API), audit log and JSONL export
-- [x] "Bu meme kullanılmasın" vote and an admin pool to keep or exclude flagged memes
-
-**Evaluation** (planned)
-
-- [ ] Comparison with keyword search, plain semantic search, an LLM-free multi-vector baseline and a single-LLM baseline
+- Blind labeling: annotators cannot see each other's answers
+- Review step that produces the final "gold" records
+- Leakage rule: whoever writes a test query for a meme cannot label that meme
+- AI drafts, agreement statistics, audit log and JSONL export
+- One API contract shared by both sides ([openapi.yaml](annotation-platform/openapi.yaml))
 
 ## Tech Stack
 
-| Layer          | Technology                                        |
-| -------------- | ------------------------------------------------- |
-| Frontend       | React, Vite                                       |
-| Backend        | Python, FastAPI, SQLModel                         |
-| Database       | PostgreSQL (SQLite in tests)                      |
-| Search         | bge-m3 embeddings, BM25, RRF, LLM reranker        |
-| Infrastructure | Vercel (frontend and API), Supabase (PostgreSQL)  |
-| Testing        | pytest                                            |
+| Part | Technology |
+| ---- | ---------- |
+| Search pipeline | Python, bge-m3 (sentence-transformers), BM25, RRF |
+| Models | Any of xAI Grok, DeepSeek (OpenCode Go), OpenAI or an OpenAI-compatible service; Qwen3 reranker for descriptions |
+| Demo site | FastAPI, SQLite, plain HTML/CSS/JavaScript, Pillow |
+| Annotation platform | React, Vite, FastAPI, SQLModel, PostgreSQL (SQLite locally and in tests) |
+| Hosting | Vercel, Supabase, Cloudflare Tunnel |
 
 ## Getting Started
 
@@ -84,108 +91,88 @@ This project is developed as part of the **SENG 429** course.
 - Node.js 20.19+ or 22.12+ and npm
 - Git
 
-### Installation
+```bash
+git clone https://github.com/tunadeniz1304/MemeScout.git
+cd MemeScout
+```
+
+### Annotation platform
+
+This part runs from a fresh clone, starting with an empty database.
 
 ```bash
-git clone https://github.com/tunadeniz1304/SENG_429.git
-cd SENG_429
 pip install -r annotation-platform/backend/requirements.txt
 npm install --prefix annotation-platform/frontend
 ```
 
-### Configuration
-
-The backend does not start without `DATABASE_URL`. For local development, create `annotation-platform/backend/.env` with:
+Create `annotation-platform/backend/.env`:
 
 ```bash
 DATABASE_URL=sqlite:///./memescout.db
+REGISTRATION_OPEN=1
 ```
 
-Sign-up is closed by default. To allow it locally, also add `REGISTRATION_OPEN=1` to that file and `VITE_REGISTRATION_OPEN=1` to `annotation-platform/frontend/.env`.
+and `annotation-platform/frontend/.env`:
 
-The other backend settings and the meme import script are described in [annotation-platform/README.md](annotation-platform/README.md). The search pipeline has its own setup and keys in [search/README.md](search/README.md).
+```bash
+VITE_REGISTRATION_OPEN=1
+```
 
-> [!WARNING]
-> Never commit `.env` or any secret. It is ignored by `.gitignore`.
-
-### Running Locally
+Sign-up is closed by default; the two `REGISTRATION_OPEN` settings open it for local use. Then start both sides in separate terminals:
 
 ```bash
 uvicorn app.main:app --reload   # from annotation-platform/backend
 npm run dev                     # from annotation-platform/frontend
 ```
 
-## Usage
+Creating an admin, importing memes and the other settings are described in [annotation-platform/README.md](annotation-platform/README.md).
 
-The annotation platform runs locally (see [Getting Started](#getting-started)). To run a search from the command line or start the demo, see [search/README.md](search/README.md).
+### Search
 
-## Testing
+> [!IMPORTANT]
+> The meme images and cards are **not** in this repository, so search does not run from a fresh clone. You need your own `MEMELER/` folder with cards in the same format, and an API key for at least one LLM provider.
+
+Setup, data layout and settings are in [search/README.md](search/README.md). The card fields are defined in [docs/architecture.md](docs/architecture.md).
+
+### Tests
 
 ```bash
+pip install -r annotation-platform/backend/requirements-dev.txt
 pytest                          # from annotation-platform/backend
 ```
 
-## Architecture
+The tests cover the annotation API. The search pipeline has no automated tests yet.
 
-MemeScout has two parts. The annotation platform builds the labeled meme dataset. The search pipeline ([search/](search/)) reads the labeled meme cards into two indexes and answers queries. Details are in [docs/architecture.md](docs/architecture.md), [docs/annotation.md](docs/annotation.md) and the decision records in [docs/adr/](docs/adr/).
+## Status and limits
 
-```mermaid
-flowchart LR
-    User --> Router{"Router"}
-    Router -->|situation or chat| CA["Context Agent"] --> Hybrid["Hybrid search"] --> RRF["RRF: top ~30"] --> Rerank["LLM reranker"] --> Result["5 memes + why"]
-    Result -.->|refine| CA
-    Router -->|description| Desc["Description search"] --> RRF2["RRF"] --> List["Top 5 + show more"]
-    Annotator --> UI["Annotation UI (React)"] --> API["Annotation API (FastAPI)"] --> DB[("PostgreSQL")]
-    DB -->|gold records| Index[("Keyword index + vector DB")]
-    Index --> Hybrid
-    Index --> Desc
-```
+The project is a working prototype.
 
-The full pipeline, including the preparation steps (in Turkish):
+- **Dataset:** 822 cards (286 ready-made memes, 289 templates, 247 videos). LLMs drafted the cards; the data file records a human reviewer for 553 of them.
+- **Speed:** median search time fell from 6.6 to 4.0 seconds after two LLM calls were merged and the reranker stopped writing explanations. This was measured by replaying 40 real queries.
+- **Accuracy is not measured yet.** A held-out set of 100 memes and 97 test queries are ready, but the planned comparison with keyword search, plain semantic search, an LLM-free pipeline and a single LLM call has not been run. We make no claim that the full pipeline beats these baselines.
+- **Hosting:** the demo needs a running server, so there is no permanently available public instance.
 
-![MemeScout pipeline](docs/assets/memescout-pipeline.png)
+| Phase | Goal | Status |
+| ----- | ---- | ------ |
+| P1 | Design: architecture, annotation guide, API contract | Done |
+| P2 | Dataset: annotation platform and meme cards | Working, review incomplete |
+| P3 | Search pipeline, demo site, meme generator | Working prototype |
+| P4 | Evaluation against baselines | Not done |
 
-## Project Structure
+## Documentation
 
-```text
-.
-├── .github/              # CI workflows, PR/issue templates, CODEOWNERS
-├── annotation-platform/  # Annotation platform for building the dataset
-│   ├── backend/          # FastAPI API server and tests
-│   ├── frontend/         # React + Vite annotation UI
-│   └── openapi.yaml      # API contract shared by both sides
-├── docs/                 # Architecture, annotation guide, ADRs, images
-├── search/               # Search pipeline (arama/) and public demo (demo/)
-├── AGENTS.md             # Rules for AI coding agents
-├── BRIEF.md              # Project brief
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── NOTICE
-└── README.md
-```
-
-## Roadmap
-
-Development is organized into phases. Each phase ends with a tagged release (`v0.<phase>.0`).
-
-| Phase | Goal                                                            | Status      |
-| ----- | --------------------------------------------------------------- | ----------- |
-| P1    | Design: architecture, annotation guide, API contract            | Done        |
-| P2    | Dataset: annotation platform, ~300 labeled memes, gold records  | In progress |
-| P3    | Search pipeline: Router, Context Agent, hybrid search, reranker | In progress |
-| P4    | Evaluation and demo: test set, baselines, metrics, final report | Planned     |
-
-See [open issues](https://github.com/tunadeniz1304/SENG_429/issues) for details.
+| Document | Contents |
+| -------- | -------- |
+| [docs/architecture.md](docs/architecture.md) | Original design, card schema, query flow, evaluation plan (Turkish) |
+| [docs/annotation.md](docs/annotation.md) | Labeling process and rules (Turkish) |
+| [docs/adr/](docs/adr/) | Decision records (Turkish) |
+| [search/README.md](search/README.md) | Running and configuring the search pipeline and demo |
+| [search/arama/README.md](search/arama/README.md) | Each pipeline step in detail (Turkish) |
+| [CHANGELOG.md](CHANGELOG.md) | Notable changes |
 
 ## Contributing
 
-`main` is protected: all changes go through a pull request with at least one approval.
-
-- Branches: `P<phase>/<FeatureName>` (e.g. `P1/UserAuth`)
-- PR titles: [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `feat(auth): add login page`)
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow before opening a PR.
+Changes reach `main` through pull requests. Branch names follow `P<phase>/<FeatureName>` and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
 
 ## Team
 
@@ -198,4 +185,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow before opening a P
 
 ## License
 
-Distributed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The code is distributed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license does not cover memes, which belong to their respective owners. The dataset is not in this repository; the only meme media here is the demo's loading clip (`search/demo/sayfa/bekleme.*`).
