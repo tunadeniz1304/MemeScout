@@ -5,7 +5,7 @@
 **Describe a situation in everyday Turkish and get memes that fit it.**
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![PR Checks](https://github.com/tunadeniz1304/SENG_429/actions/workflows/pr-checks.yml/badge.svg)](https://github.com/tunadeniz1304/SENG_429/actions/workflows/pr-checks.yml)
+[![PR Checks](https://github.com/tunadeniz1304/MemeScout/actions/workflows/pr-checks.yml/badge.svg)](https://github.com/tunadeniz1304/MemeScout/actions/workflows/pr-checks.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Status](https://img.shields.io/badge/status-working%20prototype-orange)
 
@@ -92,8 +92,8 @@ For serious situations such as a death or a grave illness, the pipeline is instr
 - Git
 
 ```bash
-git clone https://github.com/tunadeniz1304/SENG_429.git
-cd SENG_429
+git clone https://github.com/tunadeniz1304/MemeScout.git
+cd MemeScout
 ```
 
 ### Annotation platform
